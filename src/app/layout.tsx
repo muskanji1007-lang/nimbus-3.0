@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "NIMBUS 3.0 | Cloud Computing Cell, AKGEC",
   description:
-    "Official registration portal for NIMBUS 3.0 — a technical event on cloud, DevOps, and infrastructure by Cloud Computing Cell, AKGEC Ghaziabad.",
+    "Official registration portal for NIMBUS 3.0 — a technical event on cloud, DevOps, and infrastructure by Cloud Computing Cell, AKGEC.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
