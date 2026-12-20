@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+:root {
+  /* NIMBUS 3.0 — Industrial Blueprint Design System */
+  --bg-canvas: #0e1113;
+  --bg-surface: #131719;
+  --bg-surface-low: #101416;
+  --bg-surface-elevated: #171c1f;
+
+  --border-outline: #2a3235;
+  --border-outline-variant: #1e2427;
+
+  --primary-sage: #8aa39b;
+  --primary-sage-hover: #9db5ad;
+  --primary-ink: #0d1112;
+
+  --text-primary: #edf1ef;
+  --text-secondary: #9aa5a2;
+  --text-muted: #66726f;
+
+  --status-success: #8aa39b;
+  --status-error: #a85a52;
+  --status-error-text: #e08b82;
+}
+
+@theme inline {
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Precision architectural blueprint grid */
+.blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(138, 163, 155, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(138, 163, 155, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.blueprint-vignette {
+  background: radial-gradient(
+    80% 60% at 50% 0%,
+    rgba(138, 163, 155, 0.06),
+    transparent 70%
+  );
+}
+
+.industrial-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-outline);
+}
+
+.industrial-inset {
+  background-color: var(--bg-surface-low);
+  border: 1px solid var(--border-outline-variant);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
