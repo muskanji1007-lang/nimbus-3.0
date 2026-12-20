@@ -1,3 +1,4 @@
+import { FIXED_ELIGIBLE_YEAR } from "@/config/event";
 import type {
   RegistrationField,
   RegistrationPayload,
@@ -5,8 +6,35 @@ import type {
 
 export type FieldErrors = Partial<Record<RegistrationField, string>>;
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const AKGEC_EMAIL_REGEX = /^[a-z0-9]+@akgec\.ac\.in$/;
+const STUDENT_NUMBER_REGEX = /^\d{7,8}$/;
 const PHONE_REGEX = /^[6-9]\d{9}$/;
+
+/**
+ * Generates official AKGEC college email using the society backend rule:
+ * <firstName><studentNumber>@akgec.ac.in
+ */
+export function buildAkgecEmail(
+  fullName: string,
+  studentNumber: string
+): string {
+  const firstWord = (fullName || "")
+    .trim()
+    .split(/\s+/)[0]
+    ?.toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const cleanStudentNo = (studentNumber || "").replace(/\D/g, "").slice(0, 8);
+
+  if (!firstWord || !cleanStudentNo) {
+    return "";
+  }
+
+  return `${firstWord}${cleanStudentNo}@akgec.ac.in`;
+}
+
+export function normalizeStudentNumber(raw: string): string {
+  return raw.replace(/\D/g, "").slice(0, 8);
+}
 
 export function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
@@ -16,19 +44,23 @@ export function normalizePhone(raw: string): string {
   if (digits.length === 11 && digits.startsWith("0")) {
     return digits.slice(1);
   }
-  return digits;
+  return digits.slice(0, 10);
 }
 
 export function sanitizeRegistrationPayload(
   payload: RegistrationPayload
 ): RegistrationPayload {
+  const fullName = payload.fullName.trim().replace(/\s+/g, " ");
+  const studentNumber = normalizeStudentNumber(payload.studentNumber);
+  const generatedEmail = buildAkgecEmail(fullName, studentNumber);
+
   return {
-    fullName: payload.fullName.trim().replace(/\s+/g, " "),
-    email: payload.email.trim().toLowerCase(),
+    fullName,
+    studentNumber,
+    email: (payload.email || generatedEmail).trim().toLowerCase(),
     phone: normalizePhone(payload.phone),
-    rollNumber: payload.rollNumber.trim().toUpperCase(),
     branch: payload.branch.trim(),
-    year: payload.year,
+    year: FIXED_ELIGIBLE_YEAR,
     section: payload.section.trim().toUpperCase(),
     teamName: payload.teamName?.trim() || "",
     motivation: payload.motivation.trim().replace(/\s+/g, " "),
@@ -48,10 +80,24 @@ export function validateRegistrationField(
       return undefined;
     }
 
+    case "studentNumber": {
+      const digits = normalizeStudentNumber(payload.studentNumber);
+      if (!digits) return "Student number is required.";
+      if (!STUDENT_NUMBER_REGEX.test(digits)) {
+        return "Enter a valid 7 or 8 digit AKGEC student number.";
+      }
+      return undefined;
+    }
+
     case "email": {
-      const value = payload.email.trim();
-      if (!value) return "Email address is required.";
-      if (!EMAIL_REGEX.test(value)) return "Enter a valid college or personal email.";
+      const generated = buildAkgecEmail(
+        payload.fullName,
+        payload.studentNumber
+      );
+      const value = (payload.email || generated).trim().toLowerCase();
+      if (!value || !AKGEC_EMAIL_REGEX.test(value)) {
+        return "Enter valid Full Name & Student Number to generate your @akgec.ac.in email.";
+      }
       return undefined;
     }
 
@@ -64,20 +110,15 @@ export function validateRegistrationField(
       return undefined;
     }
 
-    case "rollNumber": {
-      const value = payload.rollNumber.trim();
-      if (!value) return "University roll number is required.";
-      if (value.length < 5) return "Enter a valid university roll number.";
-      return undefined;
-    }
-
     case "branch": {
-      if (!payload.branch.trim()) return "Select your branch.";
+      if (!payload.branch.trim()) return "Select your B.Tech branch.";
       return undefined;
     }
 
     case "year": {
-      if (!payload.year) return "Select your year.";
+      if (payload.year !== FIXED_ELIGIBLE_YEAR) {
+        return "NIMBUS 3.0 is open only for 1st Year students.";
+      }
       return undefined;
     }
 
@@ -113,9 +154,9 @@ export function validateRegistrationForm(payload: RegistrationPayload): {
 } {
   const fields: RegistrationField[] = [
     "fullName",
+    "studentNumber",
     "email",
     "phone",
-    "rollNumber",
     "branch",
     "year",
     "section",
