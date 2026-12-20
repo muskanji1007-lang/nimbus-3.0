@@ -1,6 +1,7 @@
-import { EVENT_CONFIG } from "@/config/event";
+import { EVENT_CONFIG, FIXED_ELIGIBLE_YEAR } from "@/config/event";
 import { API_CONFIG, isMockApiEnabled } from "@/lib/api/config";
 import {
+  buildAkgecEmail,
   sanitizeRegistrationPayload,
   validateRegistrationForm,
 } from "@/lib/validation/registration";
@@ -13,10 +14,11 @@ import type {
 
 const MOCK_STORAGE_KEY = "ccc_nimbus_3_mock_registrations";
 
-function generateMockPassId(rollNumber: string): string {
-  const cleanRoll = rollNumber.replace(/[^A-Z0-9]/gi, "").slice(-4) || "0000";
+function generateMockPassId(studentNumber: string): string {
+  const cleanNo =
+    studentNumber.replace(/[^A-Z0-9]/gi, "").slice(-4) || "0000";
   const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `NMB3-${cleanRoll}-${randomSuffix}`;
+  return `NMB3-${cleanNo}-${randomSuffix}`;
 }
 
 function readMockStore(): RegistrationRecord[] {
@@ -45,16 +47,46 @@ export function clearMockRegistrations(): void {
   window.localStorage.removeItem(MOCK_STORAGE_KEY);
 }
 
+/**
+ * Generates college email via backend when live API is configured,
+ * falling back cleanly to the deterministic AKGEC email rule.
+ */
+export async function generateCollegeEmail(
+  fullName: string,
+  studentNumber: string
+): Promise<string> {
+  const fallback = buildAkgecEmail(fullName, studentNumber);
+  if (!fallback || isMockApiEnabled()) {
+    return fallback;
+  }
+
+  try {
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/otp/generate-email`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ fullName, studentNumber }),
+    });
+    if (!response.ok) return fallback;
+    const json = (await response.json()) as { email?: string };
+    return json.email || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 async function submitToMockAdapter(
   payload: RegistrationPayload
 ): Promise<RegistrationResult> {
-  await new Promise((resolve) => setTimeout(resolve, 750));
+  await new Promise((resolve) => setTimeout(resolve, 700));
 
   const existing = readMockStore();
   const duplicate = existing.find(
     (entry) =>
       entry.email.toLowerCase() === payload.email.toLowerCase() ||
-      entry.rollNumber.toUpperCase() === payload.rollNumber.toUpperCase()
+      entry.studentNumber === payload.studentNumber
   );
 
   if (duplicate) {
@@ -65,14 +97,14 @@ async function submitToMockAdapter(
       code: "DUPLICATE_EMAIL",
       message: `Already registered under Pass ID ${duplicate.passId}.`,
       fieldErrors: isEmailMatch
-        ? { email: "This email is already registered for NIMBUS 3.0." }
-        : { rollNumber: "This roll number is already registered." },
+        ? { email: "This AKGEC email is already registered for NIMBUS 3.0." }
+        : { studentNumber: "This student number is already registered." },
     };
   }
 
   const record: RegistrationRecord = {
     ...payload,
-    passId: generateMockPassId(payload.rollNumber),
+    passId: generateMockPassId(payload.studentNumber),
     registeredAt: new Date().toISOString(),
     status: "CONFIRMED",
     eventCode: EVENT_CONFIG.eventCode,
@@ -92,7 +124,7 @@ async function submitToMockAdapter(
 /**
  * Live backend adapter.
  * Adjust the payload keys or response mapping here when the backend team
- * delivers their endpoint contract.
+ * connects the final endpoint.
  */
 async function submitToLiveApi(
   payload: RegistrationPayload
@@ -111,9 +143,10 @@ async function submitToLiveApi(
       body: JSON.stringify({
         eventCode: EVENT_CONFIG.eventCode,
         fullName: payload.fullName,
+        studentNumber: payload.studentNumber,
+        collegeEmail: payload.email,
         email: payload.email,
         phone: payload.phone,
-        rollNumber: payload.rollNumber,
         branch: payload.branch,
         year: payload.year,
         section: payload.section,
@@ -154,16 +187,18 @@ async function submitToLiveApi(
 
     const record: RegistrationRecord = {
       fullName: String(rawData.fullName ?? payload.fullName),
-      email: String(rawData.email ?? payload.email),
+      studentNumber: String(rawData.studentNumber ?? payload.studentNumber),
+      email: String(rawData.collegeEmail ?? rawData.email ?? payload.email),
       phone: String(rawData.phone ?? payload.phone),
-      rollNumber: String(rawData.rollNumber ?? payload.rollNumber),
       branch: String(rawData.branch ?? payload.branch),
-      year: (rawData.year as RegistrationRecord["year"]) ?? payload.year,
+      year: FIXED_ELIGIBLE_YEAR,
       section: String(rawData.section ?? payload.section),
       teamName: String(rawData.teamName ?? payload.teamName ?? ""),
       motivation: String(rawData.motivation ?? payload.motivation),
       passId: String(
-        rawData.passId ?? rawData.id ?? generateMockPassId(payload.rollNumber)
+        rawData.passId ??
+          rawData.id ??
+          generateMockPassId(payload.studentNumber)
       ),
       registeredAt: String(rawData.registeredAt ?? new Date().toISOString()),
       status:
