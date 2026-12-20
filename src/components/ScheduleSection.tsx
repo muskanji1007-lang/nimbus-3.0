@@ -1,21 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import {
-  SCHEDULE_DAYS,
-  TECHNICAL_PROGRAM,
-  type ScheduleSession,
-} from "@/config/event";
-
-type CategoryFilter = "ALL" | ScheduleSession["category"];
+import { SCHEDULE_DAYS, TECHNICAL_PROGRAM } from "@/config/event";
 
 export function ScheduleSection() {
   const [activeDay, setActiveDay] = useState<"DAY 01" | "DAY 02">("DAY 01");
-  const [filter, setFilter] = useState<CategoryFilter>("ALL");
 
   const visibleSessions = TECHNICAL_PROGRAM.filter(
-    (item) =>
-      item.day === activeDay && (filter === "ALL" || item.category === filter)
+    (item) => item.day === activeDay
   );
 
   const activeDayMeta = SCHEDULE_DAYS.find((d) => d.key === activeDay);
@@ -26,10 +18,10 @@ export function ScheduleSection() {
       aria-labelledby="schedule-heading"
       className="border-t border-[#22282b] pt-14 pb-16"
     >
-      <div className="flex flex-col justify-between gap-4 border-b border-[#2a3235] pb-5 md:flex-row md:items-end">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#2a3235] pb-5 sm:flex-row sm:items-end">
         <div>
           <p className="font-mono text-[10px] tracking-[0.2em] text-[#66726f]">
-            02 {"//"} SCHEDULE
+            02 / SCHEDULE
           </p>
           <h2
             id="schedule-heading"
@@ -39,8 +31,11 @@ export function ScheduleSection() {
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Day Switcher */}
+        {/* Day Switcher */}
+        <div className="flex items-center gap-3">
+          <span className="hidden font-mono text-[10px] tracking-[0.16em] text-[#66726f] md:inline">
+            {activeDayMeta?.label}
+          </span>
           <div className="flex border border-[#2a3235] bg-[#131719] font-mono text-[10px] tracking-[0.14em]">
             {SCHEDULE_DAYS.map((day) => (
               <button
@@ -54,24 +49,6 @@ export function ScheduleSection() {
                 }`}
               >
                 {day.key}
-              </button>
-            ))}
-          </div>
-
-          {/* Track Filter */}
-          <div className="flex border border-[#2a3235] bg-[#101416] font-mono text-[10px] tracking-[0.14em]">
-            {(["ALL", "KEYNOTE", "LAB", "OPS"] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setFilter(cat)}
-                className={`px-2.5 py-1.5 transition ${
-                  filter === cat
-                    ? "bg-[#1f2629] text-[#edf1ef]"
-                    : "text-[#66726f] hover:text-[#9aa5a2]"
-                }`}
-              >
-                {cat}
               </button>
             ))}
           </div>
@@ -97,10 +74,7 @@ export function ScheduleSection() {
             className="grid grid-cols-12 items-start gap-4 py-5 transition hover:bg-[#131719]/70 sm:px-2"
           >
             <div className="col-span-3 font-mono text-xs text-[#9aa5a2] sm:col-span-2">
-              <p>{session.time}</p>
-              <span className="mt-1.5 inline-block border border-[#2a3235] bg-[#101416] px-1.5 py-0.5 text-[9px] tracking-wider text-[#8aa39b]">
-                {session.category}
-              </span>
+              {session.time}
             </div>
 
             <div className="col-span-9 sm:col-span-7">
@@ -111,7 +85,7 @@ export function ScheduleSection() {
                 {session.description}
               </p>
               <p className="mt-2 font-mono text-[10px] tracking-[0.14em] text-[#66726f] sm:hidden">
-                LOC: {session.location}
+                {session.location}
               </p>
             </div>
 
@@ -120,11 +94,6 @@ export function ScheduleSection() {
             </div>
           </div>
         ))}
-      </div>
-
-      <div className="mt-3 flex items-center justify-between font-mono text-[10px] tracking-[0.16em] text-[#66726f]">
-        <span>{activeDayMeta?.label}</span>
-        <span>{visibleSessions.length} SESSIONS DISPLAYED</span>
       </div>
     </section>
   );
