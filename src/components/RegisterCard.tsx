@@ -151,7 +151,7 @@ export function RegisterCard() {
           id="register-card-title"
           className="font-mono text-sm font-semibold tracking-wide text-[#edf1ef]"
         >
-          <span className="text-[#8aa39b]">03 /</span> Register
+          Register
         </h2>
 
         <div
