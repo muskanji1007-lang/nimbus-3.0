@@ -8,7 +8,7 @@ export const EVENT_CONFIG = {
   eventName: "NIMBUS 3.0",
   eventCode: "CCC-NMB-3.0",
   heroSubtitle:
-    "Annual flagship technical workshop & hands-on engineering event by Cloud Computing Cell (CCC), the technical society of AKGEC.",
+    "Annual flagship technical workshop & hands-on engineering event by Cloud Computing Cell (CCC), the technical society of AKGEC — exclusively for 1st Year B.Tech students.",
   specs: [
     {
       index: "01 / FORMAT",
@@ -21,9 +21,9 @@ export const EVENT_CONFIG = {
       sub: "AKGEC Campus",
     },
     {
-      index: "03 / ENTRY",
-      value: "SOLO PASS",
-      sub: "Open for AKGEC Students",
+      index: "03 / ELIGIBILITY",
+      value: "1ST YEAR ONLY",
+      sub: "B.Tech Students • AKGEC",
     },
   ],
   about: {
@@ -32,7 +32,7 @@ export const EVENT_CONFIG = {
     heading: "Cloud Computing Cell — AKGEC's Technical Society",
     paragraphs: [
       "Cloud Computing Cell (CCC) is a student-run technical society at Ajay Kumar Garg Engineering College (AKGEC) dedicated to cloud infrastructure, Linux, containerization, and modern DevOps workflows.",
-      "NIMBUS 3.0 brings together curious builders for practical, beginner-friendly sessions and live deployment labs—continuing CCC's legacy of Think, Develop, Deploy.",
+      "NIMBUS 3.0 brings together 1st year builders for practical, beginner-friendly sessions and live deployment labs—continuing CCC's legacy of Think, Develop, Deploy.",
     ],
     stats: [
       { value: "140+", label: "MEMBERS" },
@@ -49,15 +49,15 @@ export const EVENT_CONFIG = {
     },
     {
       index: "02",
-      title: "Beginner Friendly",
+      title: "Exclusively for 1st Year",
       description:
-        "Structured from core concepts to live practice so 1st, 2nd, and 3rd year students can follow along.",
+        "Structured from core fundamentals so 1st year B.Tech students across branches can build from scratch.",
     },
     {
       index: "03",
-      title: "Solo Registration Pass",
+      title: "Official AKGEC Pass",
       description:
-        "Individual registration with an instant digital Pass ID generated upon form submission.",
+        "Auto-verified AKGEC email generation from your name & student number with instant Pass ID issuance.",
     },
     {
       index: "04",
@@ -70,17 +70,17 @@ export const EVENT_CONFIG = {
     {
       question: "Who can register for Nimbus 3.0?",
       answer:
-        "All AKGEC students across branches and years are welcome to register individually.",
+        "NIMBUS 3.0 is open exclusively to 1st year B.Tech students of AKGEC across all engineering branches.",
+    },
+    {
+      question: "How is my AKGEC email generated in the form?",
+      answer:
+        "Enter your Full Name and Student Number—your official @akgec.ac.in email is generated automatically.",
     },
     {
       question: "Do I need prior cloud or DevOps experience?",
       answer:
         "No prior experience is required. Sessions start from fundamentals before moving into hands-on workflows.",
-    },
-    {
-      question: "How do I get my registration pass?",
-      answer:
-        "Click Register to open the registration form. Submitting your details generates your Pass ID right away.",
     },
     {
       question: "What should I bring on event day?",
@@ -109,13 +109,6 @@ export const BRANCH_OPTIONS = [
   "EN",
   "ME",
   "CE",
-  "MCA",
-  "Other",
 ] as const;
 
-export const YEAR_OPTIONS: readonly YearOfStudy[] = [
-  "1st Year",
-  "2nd Year",
-  "3rd Year",
-  "4th Year",
-] as const;
+export const FIXED_ELIGIBLE_YEAR: YearOfStudy = "1st Year";
