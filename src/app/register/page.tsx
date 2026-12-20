@@ -26,7 +26,7 @@ export default function RegisterPage() {
         </div>
 
         <div className="grid items-start gap-10 lg:grid-cols-12">
-          {/* Left: Event & Society Context (mirrors cccakgec.com/Register 2-col layout) */}
+          {/* Left: Event & Society Context */}
           <div className="space-y-7 lg:col-span-5">
             <div className="flex items-center gap-3.5">
               <Image
@@ -47,9 +47,11 @@ export default function RegisterPage() {
             </div>
 
             <p className="text-sm leading-relaxed text-[#9aa5a2]">
-              Complete your solo registration for {EVENT_CONFIG.eventName}.
-              Please enter your accurate AKGEC university roll number, branch,
-              year, and section to generate your event pass.
+              Registration for {EVENT_CONFIG.eventName} is open exclusively for
+              1st Year B.Tech students at AKGEC. Enter your full name and
+              student number to auto-generate your official{" "}
+              <span className="font-mono text-[#edf1ef]">@akgec.ac.in</span>{" "}
+              email.
             </p>
 
             <div className="divide-y divide-[#1e2427] border border-[#2a3235] bg-[#131719]">
