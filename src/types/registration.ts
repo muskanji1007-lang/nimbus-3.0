@@ -1,14 +1,14 @@
-export type YearOfStudy = "1st Year" | "2nd Year" | "3rd Year" | "4th Year";
+export type YearOfStudy = "1st Year";
 
 export type RegistrationMode = "mock" | "live";
 
 export interface RegistrationPayload {
   fullName: string;
+  studentNumber: string;
   email: string;
   phone: string;
-  rollNumber: string;
   branch: string;
-  year: YearOfStudy | "";
+  year: YearOfStudy;
   section: string;
   teamName?: string;
   motivation: string;
