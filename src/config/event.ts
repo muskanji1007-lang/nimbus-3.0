@@ -3,44 +3,93 @@ import type { YearOfStudy } from "@/types/registration";
 export const EVENT_CONFIG = {
   organization: "CLOUD COMPUTING CELL, AKGEC",
   shortOrg: "CCC, AKGEC",
-  establishedLine: "GHAZIABAD • ESTD DEC 2015",
+  tagline: "THINK · DEVELOP · DEPLOY",
   websiteUrl: "https://www.cccakgec.com/",
   eventName: "NIMBUS 3.0",
   eventCode: "CCC-NMB-3.0",
-  heroSubtitle: "A technical event on cloud, DevOps and infrastructure.",
+  heroSubtitle:
+    "Annual flagship technical workshop & hands-on engineering event by Cloud Computing Cell (CCC), the technical society of AKGEC.",
   specs: [
     {
-      index: "01 / DATE",
-      value: "18–19 APRIL 2026",
-      sub: "09:30 – 17:30 IST",
+      index: "01 / FORMAT",
+      value: "2-DAY WORKSHOP",
+      sub: "Hands-on Cloud & DevOps",
     },
     {
       index: "02 / VENUE",
       value: "CS / IT BLOCK",
-      sub: "AKGEC, Ghaziabad",
+      sub: "AKGEC Campus",
     },
     {
-      index: "03 / MODE",
-      value: "IN-PERSON",
-      sub: "On-Campus Lab & Hall",
+      index: "03 / ENTRY",
+      value: "SOLO PASS",
+      sub: "Open for AKGEC Students",
     },
   ],
   about: {
     sectionNumber: "01",
     sectionLabel: "ABOUT THE CELL",
-    heading: "Engineering systems from first principles at AKGEC.",
+    heading: "Cloud Computing Cell — AKGEC's Technical Society",
     paragraphs: [
-      "The Cloud Computing Cell (CCC) is a student-run technical society at Ajay Kumar Garg Engineering College, Ghaziabad, dedicated to distributed systems, cloud infrastructure, container orchestration, and practical DevOps engineering.",
-      "NIMBUS 3.0 brings together student builders, alumni infrastructure engineers, and systems practitioners for two days of architecture breakdowns, live deployment labs, and production post-mortems—without marketing fluff.",
+      "Cloud Computing Cell (CCC) is a student-run technical society at Ajay Kumar Garg Engineering College (AKGEC) dedicated to cloud infrastructure, Linux, containerization, and modern DevOps workflows.",
+      "NIMBUS 3.0 brings together curious builders for practical, beginner-friendly sessions and live deployment labs—continuing CCC's legacy of Think, Develop, Deploy.",
     ],
     stats: [
-      { value: "140+", label: "ACTIVE MEMBERS" },
-      { value: "28", label: "EVENTS HELD" },
-      { value: "2015", label: "ESTABLISHED" },
+      { value: "140+", label: "MEMBERS" },
+      { value: "28+", label: "EVENTS" },
+      { value: "3.0", label: "EDITION" },
     ],
   },
+  highlights: [
+    {
+      index: "01",
+      title: "Hands-on Cloud & DevOps",
+      description:
+        "Practical sessions covering Git workflows, containers, and real cloud deployment basics.",
+    },
+    {
+      index: "02",
+      title: "Beginner Friendly",
+      description:
+        "Structured from core concepts to live practice so 1st, 2nd, and 3rd year students can follow along.",
+    },
+    {
+      index: "03",
+      title: "Solo Registration Pass",
+      description:
+        "Individual registration with an instant digital Pass ID generated upon form submission.",
+    },
+    {
+      index: "04",
+      title: "Mentor Support & Certificate",
+      description:
+        "Direct guidance from senior CCC engineers throughout the workshop plus participation certificates.",
+    },
+  ],
+  faqs: [
+    {
+      question: "Who can register for Nimbus 3.0?",
+      answer:
+        "All AKGEC students across branches and years are welcome to register individually.",
+    },
+    {
+      question: "Do I need prior cloud or DevOps experience?",
+      answer:
+        "No prior experience is required. Sessions start from fundamentals before moving into hands-on workflows.",
+    },
+    {
+      question: "How do I get my registration pass?",
+      answer:
+        "Click Register to open the registration form. Submitting your details generates your Pass ID right away.",
+    },
+    {
+      question: "What should I bring on event day?",
+      answer:
+        "Bring your college ID card and a charged laptop for the hands-on lab sessions.",
+    },
+  ],
   contactEmail: "cloudcomputing@akgec.ac.in",
-  copyright: "© 2026 CCC AKGEC GHAZIABAD",
+  copyright: "© 2026 CCC AKGEC",
   socials: [
     { label: "WEBSITE", href: "https://www.cccakgec.com/" },
     { label: "GITHUB", href: "https://github.com/cccAKGEC" },
@@ -69,93 +118,4 @@ export const YEAR_OPTIONS: readonly YearOfStudy[] = [
   "2nd Year",
   "3rd Year",
   "4th Year",
-] as const;
-
-export interface ScheduleSession {
-  id: string;
-  day: "DAY 01" | "DAY 02";
-  time: string;
-  title: string;
-  description: string;
-  location: string;
-}
-
-export const SCHEDULE_DAYS = [
-  { key: "DAY 01" as const, label: "DAY 01 — 18 APR 2026" },
-  { key: "DAY 02" as const, label: "DAY 02 — 19 APR 2026" },
-] as const;
-
-export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
-  {
-    id: "d1-checkin",
-    day: "DAY 01",
-    time: "09:30 IST",
-    title: "Check-in & Hardware Credentialing",
-    description:
-      "Delegate verification, lab network provisioning, and printed datasheet pickup.",
-    location: "ATRIUM DESK",
-  },
-  {
-    id: "d1-keynote",
-    day: "DAY 01",
-    time: "10:30 IST",
-    title: "Keynote: Bare-Metal Kubernetes & Edge Clusters",
-    description:
-      "Raghavendra Nair — Senior Infrastructure Engineer, Alumni Track.",
-    location: "SEMINAR HALL 1",
-  },
-  {
-    id: "d1-cicd",
-    day: "DAY 01",
-    time: "12:15 IST",
-    title: "Hands-on Lab: Zero-Downtime CI/CD Pipelines",
-    description:
-      "Terraform, immutable AMIs, and automated rollback drills on live nodes.",
-    location: "CCC LAB 02",
-  },
-  {
-    id: "d1-ebpf",
-    day: "DAY 01",
-    time: "14:30 IST",
-    title: "Observability Under Load: eBPF & Prometheus",
-    description:
-      "Kernel-level telemetry and low-overhead tracing for distributed workloads.",
-    location: "SEMINAR HALL 1",
-  },
-  {
-    id: "d1-sprint",
-    day: "DAY 01",
-    time: "16:15 IST",
-    title: "Infrastructure Architecture Sprint Briefing",
-    description:
-      "Problem statements, fault-injection rules, and Day 02 evaluation criteria.",
-    location: "MAIN AUDITORIUM",
-  },
-  {
-    id: "d2-chaos",
-    day: "DAY 02",
-    time: "09:45 IST",
-    title: "Lab: Fault Injection & Chaos Engineering",
-    description:
-      "Simulating network partitions, pod evictions, and automated circuit breakers.",
-    location: "CCC LAB 02",
-  },
-  {
-    id: "d2-build",
-    day: "DAY 02",
-    time: "11:30 IST",
-    title: "Architecture Sprint Execution Window",
-    description:
-      "Live infrastructure provisioning, Helm deployments, and mentor architecture reviews.",
-    location: "CS / IT BLOCK LABS",
-  },
-  {
-    id: "d2-postmortem",
-    day: "DAY 02",
-    time: "15:00 IST",
-    title: "Production Post-Mortems & Cluster Demos",
-    description:
-      "Live latency/throughput audits, root-cause walkthroughs, and closing awards.",
-    location: "SEMINAR HALL 1",
-  },
 ] as const;
