@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   Check,
@@ -9,14 +10,9 @@ import {
   Loader2,
   Printer,
   RotateCcw,
-  Trash2,
 } from "lucide-react";
 import { BRANCH_OPTIONS, EVENT_CONFIG, YEAR_OPTIONS } from "@/config/event";
-import { isMockApiEnabled } from "@/lib/api/config";
-import {
-  clearMockRegistrations,
-  submitRegistration,
-} from "@/lib/api/registration";
+import { submitRegistration } from "@/lib/api/registration";
 import {
   validateRegistrationField,
   validateRegistrationForm,
@@ -48,32 +44,6 @@ function getFieldClassName(hasError: boolean): string {
   }`;
 }
 
-/** Deterministic 5x5 credential glyph derived from the generated passId */
-function PassMatrixGlyph({ seed }: { seed: string }) {
-  const cells = Array.from({ length: 25 }, (_, i) => {
-    const row = Math.floor(i / 5);
-    const col = i % 5;
-    // Symmetric matrix pattern for visual polish
-    const symCol = col > 2 ? 4 - col : col;
-    const charCode = seed.charCodeAt((row * 3 + symCol) % seed.length) || 65;
-    return (charCode + row + symCol) % 2 === 0;
-  });
-
-  return (
-    <div
-      aria-hidden="true"
-      className="grid h-14 w-14 shrink-0 grid-cols-5 gap-0.5 border border-[#2a3235] bg-[#0e1113] p-1.5"
-    >
-      {cells.map((filled, idx) => (
-        <span
-          key={idx}
-          className={filled ? "bg-[#8aa39b]" : "bg-[#1e2427]"}
-        />
-      ))}
-    </div>
-  );
-}
-
 export function RegisterCard() {
   const [form, setForm] = useState<RegistrationPayload>(INITIAL_FORM);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -85,9 +55,7 @@ export function RegisterCard() {
   const [confirmedRecord, setConfirmedRecord] =
     useState<RegistrationRecord | null>(null);
   const [copiedId, setCopiedId] = useState(false);
-  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
 
-  const mockMode = isMockApiEnabled();
   const hasVisibleErrors =
     Boolean(serverError) || Object.values(errors).some(Boolean);
   const stepState: "FORM" | "ERROR" | "CONFIRMED" = confirmedRecord
@@ -103,7 +71,6 @@ export function RegisterCard() {
     const next = { ...form, [field]: value };
     setForm(next);
     setServerError(null);
-    setCacheNotice(null);
 
     if (touched[field]) {
       const error = validateRegistrationField(field, next);
@@ -120,7 +87,6 @@ export function RegisterCard() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setServerError(null);
-    setCacheNotice(null);
 
     const validation = validateRegistrationForm(form);
     if (!validation.isValid) {
@@ -171,12 +137,6 @@ export function RegisterCard() {
     setTouched({});
     setServerError(null);
     setConfirmedRecord(null);
-    setCacheNotice(null);
-  };
-
-  const handleClearMockCache = () => {
-    clearMockRegistrations();
-    setCacheNotice("Mock cache cleared. You can re-test any email/roll no.");
   };
 
   return (
@@ -185,7 +145,7 @@ export function RegisterCard() {
       aria-labelledby="register-card-title"
       className="industrial-panel lg:sticky lg:top-20"
     >
-      {/* Card Header with 3-state Stepper */}
+      {/* Card Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#22282b] bg-[#101416] px-5 py-3.5">
         <h2
           id="register-card-title"
@@ -235,24 +195,28 @@ export function RegisterCard() {
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#8aa39b]" />
               <div>
                 <p className="font-mono text-xs font-semibold tracking-wider text-[#edf1ef]">
-                  PASS PROVISIONED
+                  Registration Confirmed
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-[#9aa5a2]">
-                  Delegate slot locked for{" "}
+                  Your slot for{" "}
+                  <span className="text-[#edf1ef]">
+                    {EVENT_CONFIG.eventName}
+                  </span>{" "}
+                  is recorded under{" "}
                   <span className="text-[#edf1ef]">
                     {confirmedRecord.fullName}
                   </span>
-                  . Keep your token below for atrium check-in.
+                  . Keep your Pass ID below for atrium check-in.
                 </p>
               </div>
             </div>
 
-            {/* Credential Ticket */}
+            {/* Delegate Pass Summary */}
             <div className="border border-[#2a3235] bg-[#101416] p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="font-mono text-[10px] tracking-[0.18em] text-[#66726f]">
-                    {EVENT_CONFIG.eventCode} {"//"} DELEGATE_PASS
+                    {EVENT_CONFIG.eventName} · {EVENT_CONFIG.shortOrg}
                   </p>
                   <p className="mt-1 truncate text-base font-bold text-[#edf1ef]">
                     {confirmedRecord.fullName}
@@ -262,14 +226,20 @@ export function RegisterCard() {
                   </p>
                 </div>
 
-                <PassMatrixGlyph seed={confirmedRecord.passId} />
+                <Image
+                  src="/ccc-logo.png"
+                  alt="CCC AKGEC"
+                  width={40}
+                  height={40}
+                  className="h-10 w-10 shrink-0 object-contain opacity-90"
+                />
               </div>
 
               <div className="my-3.5 border-t border-dashed border-[#2a3235]" />
 
               <dl className="grid grid-cols-2 gap-3 font-mono text-xs">
                 <div>
-                  <dt className="text-[10px] text-[#66726f]">BRANCH / SEC</dt>
+                  <dt className="text-[10px] text-[#66726f]">BRANCH &amp; SEC</dt>
                   <dd className="mt-0.5 text-[#edf1ef]">
                     {confirmedRecord.branch} • {confirmedRecord.section}
                   </dd>
@@ -281,13 +251,13 @@ export function RegisterCard() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#66726f]">PARTICIPATION</dt>
+                  <dt className="text-[10px] text-[#66726f]">TEAM</dt>
                   <dd className="mt-0.5 text-[#edf1ef]">
-                    {confirmedRecord.teamName || "SOLO_DELEGATE"}
+                    {confirmedRecord.teamName || "Solo"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#66726f]">PASS_ID</dt>
+                  <dt className="text-[10px] text-[#66726f]">PASS ID</dt>
                   <dd className="mt-0.5 font-bold text-[#8aa39b]">
                     {confirmedRecord.passId}
                   </dd>
@@ -304,12 +274,12 @@ export function RegisterCard() {
                 {copiedId ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-[#8aa39b]" />
-                    COPIED_ID
+                    Copied
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5 text-[#8aa39b]" />
-                    COPY PASS ID
+                    Copy Pass ID
                   </>
                 )}
               </button>
@@ -319,7 +289,7 @@ export function RegisterCard() {
                 className="flex items-center justify-center gap-1.5 border border-[#2a3235] bg-[#101416] px-3 py-2.5 font-mono text-[11px] font-medium text-[#edf1ef] transition hover:border-[#8aa39b]"
               >
                 <Printer className="h-3.5 w-3.5 text-[#8aa39b]" />
-                PRINT PASS
+                Print Pass
               </button>
             </div>
 
@@ -329,7 +299,7 @@ export function RegisterCard() {
               className="flex w-full items-center justify-center gap-2 border border-[#2a3235] bg-[#171c1f] px-4 py-2.5 font-mono text-[11px] tracking-wider text-[#9aa5a2] transition hover:border-[#8aa39b] hover:text-[#edf1ef] print:hidden"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              REGISTER ANOTHER DELEGATE
+              REGISTER ANOTHER
             </button>
           </div>
         ) : (
@@ -567,7 +537,7 @@ export function RegisterCard() {
                 id="teamName"
                 name="teamName"
                 type="text"
-                placeholder="k8s-breakers (leave blank for solo)"
+                placeholder="k8s-breakers"
                 value={form.teamName || ""}
                 onChange={(e) => updateField("teamName", e.target.value)}
                 onBlur={() => handleBlur("teamName")}
@@ -620,35 +590,16 @@ export function RegisterCard() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  PROVISIONING PASS...
+                  SUBMITTING...
                 </>
               ) : (
                 "SUBMIT REGISTRATION"
               )}
             </button>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <p className="text-[11px] text-[#66726f]">
-                Confirmation will be sent to your email.
-              </p>
-
-              {mockMode && (
-                <button
-                  type="button"
-                  onClick={handleClearMockCache}
-                  className="inline-flex items-center gap-1 font-mono text-[10px] text-[#66726f] transition hover:text-[#edf1ef]"
-                >
-                  <Trash2 className="h-3 w-3" />
-                  RESET MOCK CACHE
-                </button>
-              )}
-            </div>
-
-            {cacheNotice && (
-              <p className="font-mono text-[10px] text-[#8aa39b]">
-                {cacheNotice}
-              </p>
-            )}
+            <p className="pt-0.5 text-[11px] text-[#66726f]">
+              Confirmation will be sent to your email.
+            </p>
           </form>
         )}
       </div>
