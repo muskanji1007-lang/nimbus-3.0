@@ -3,25 +3,12 @@ import { EVENT_CONFIG } from "@/config/event";
 
 export function HeroAndAbout() {
   return (
-    <div className="relative space-y-12">
-      {/* Subtle architectural Y-axis rail on large viewports */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-56 -left-10 hidden select-none -rotate-90 font-mono text-[10px] tracking-[0.28em] text-[#3a4447] xl:block"
-      >
-        AXIS {"//"} Y
-      </div>
-
+    <div className="space-y-12">
       {/* Hero Header */}
       <section aria-labelledby="hero-title" className="space-y-6">
-        <div className="flex items-center justify-between border-b border-[#1e2427] pb-2.5 font-mono text-[10px] tracking-[0.2em] text-[#66726f]">
-          <span>{EVENT_CONFIG.nodeMeta}</span>
-          <span>{EVENT_CONFIG.figureMeta}</span>
-        </div>
-
         <div>
           <p className="font-mono text-[11px] tracking-[0.2em] text-[#8aa39b]">
-            — {EVENT_CONFIG.organization}
+            {EVENT_CONFIG.organization}
           </p>
           <h1
             id="hero-title"
@@ -56,23 +43,19 @@ export function HeroAndAbout() {
           ))}
         </div>
 
-        {/* Mobile quick jump to registration form */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border border-[#1e2427] bg-[#101416] px-4 py-2.5 font-mono text-[11px] text-[#9aa5a2]">
-          <span className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#8aa39b]" />
-            CLUSTER_REGISTRATIONS: OPEN FOR AKGEC &amp; VISITING DELEGATES
-          </span>
+        {/* Mobile jump action */}
+        <div className="lg:hidden">
           <a
             href="#register"
-            className="inline-flex items-center gap-1 text-[#8aa39b] transition hover:text-[#edf1ef] lg:hidden"
+            className="inline-flex items-center gap-1.5 border border-[#8aa39b] bg-[#8aa39b] px-4 py-2.5 font-mono text-xs font-bold tracking-[0.14em] text-[#0d1112]"
           >
-            JUMP TO FORM
+            REGISTER NOW
             <ArrowDownRight className="h-3.5 w-3.5" />
           </a>
         </div>
       </section>
 
-      {/* Section 01 // About the Cell */}
+      {/* Section 01 - About the Cell */}
       <section
         id="about"
         aria-labelledby="about-heading"
