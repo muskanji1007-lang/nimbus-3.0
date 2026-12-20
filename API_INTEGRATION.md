@@ -11,7 +11,7 @@
    NEXT_PUBLIC_API_BASE_URL=https://your-backend-url.com
    NEXT_PUBLIC_API_REGISTER_PATH=/api/v1/registrations
    ```
-3. Restart `npm run dev`. The status badge in the footer/navbar switches automatically from `MOCK_API` to `LIVE_API`.
+3. Restart `npm run dev`.
 
 ### Expected Request Payload (`POST`)
 Sent from `src/lib/api/registration.ts` (`submitToLiveApi`):
@@ -19,21 +19,22 @@ Sent from `src/lib/api/registration.ts` (`submitToLiveApi`):
 {
   "eventCode": "CCC-NMB-3.0",
   "fullName": "Aarav Sharma",
-  "email": "aarav@akgec.ac.in",
+  "studentNumber": "2610042",
+  "collegeEmail": "aarav2610042@akgec.ac.in",
+  "email": "aarav2610042@akgec.ac.in",
   "phone": "9876543210",
-  "rollNumber": "2300270100042",
   "branch": "CSE",
-  "year": "2nd Year",
+  "year": "1st Year",
   "section": "CS-2",
   "teamName": "k8s-breakers",
   "motivation": "Building self-hosted Kubernetes clusters and automating deployment pipelines."
 }
 ```
-If the backend uses different key names or response fields, update only `submitToLiveApi` inside `src/lib/api/registration.ts`.
+Also calls `POST /api/otp/generate-email` (`{ fullName, studentNumber }`) in live mode with automatic local fallback (`<firstName><studentNumber>@akgec.ac.in`).
 
 ---
 
-## 2. Customizing Copy, Schedule & Theme
+## 2. Customizing Copy & Theme
 
 - **Design Tokens**: `src/app/globals.css` (`:root` variables)
-- **Event Copy, Dates, Venue & Schedule**: `src/config/event.ts`
+- **Event Copy, Highlights, FAQs & Branches**: `src/config/event.ts`
