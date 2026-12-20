@@ -1,24 +1,42 @@
-import { ArrowDownRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { EVENT_CONFIG } from "@/config/event";
 
 export function HeroAndAbout() {
   return (
-    <div className="space-y-12">
+    <div className="space-y-16">
       {/* Hero Header */}
-      <section aria-labelledby="hero-title" className="space-y-6">
+      <section aria-labelledby="hero-title" className="space-y-7 pt-2">
         <div>
           <p className="font-mono text-[11px] tracking-[0.2em] text-[#8aa39b]">
             {EVENT_CONFIG.organization}
           </p>
           <h1
             id="hero-title"
-            className="mt-3 text-5xl font-extrabold tracking-tight text-[#edf1ef] sm:text-6xl lg:text-[4.25rem] lg:leading-[0.95]"
+            className="mt-3 text-5xl font-extrabold tracking-tight text-[#edf1ef] sm:text-6xl lg:text-[4.5rem] lg:leading-[0.95]"
           >
             {EVENT_CONFIG.eventName}
           </h1>
-          <p className="mt-4 max-w-xl text-base text-[#9aa5a2] sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#9aa5a2] sm:text-lg">
             {EVENT_CONFIG.heroSubtitle}
           </p>
+        </div>
+
+        {/* Primary Action */}
+        <div className="flex flex-wrap items-center gap-3.5">
+          <Link
+            href="/register"
+            className="inline-flex items-center gap-2 bg-[#8aa39b] px-6 py-3 font-mono text-xs font-bold tracking-[0.16em] text-[#0d1112] transition hover:bg-[#9db5ad]"
+          >
+            REGISTER NOW
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/#about"
+            className="border border-[#2a3235] bg-[#131719] px-5 py-3 font-mono text-xs tracking-[0.16em] text-[#9aa5a2] transition hover:border-[#8aa39b] hover:text-[#edf1ef]"
+          >
+            LEARN MORE
+          </Link>
         </div>
 
         {/* 3-Column Event Specification Grid */}
@@ -42,24 +60,13 @@ export function HeroAndAbout() {
             </div>
           ))}
         </div>
-
-        {/* Mobile jump action */}
-        <div className="lg:hidden">
-          <a
-            href="#register"
-            className="inline-flex items-center gap-1.5 border border-[#8aa39b] bg-[#8aa39b] px-4 py-2.5 font-mono text-xs font-bold tracking-[0.14em] text-[#0d1112]"
-          >
-            REGISTER NOW
-            <ArrowDownRight className="h-3.5 w-3.5" />
-          </a>
-        </div>
       </section>
 
       {/* Section 01 - About the Cell */}
       <section
         id="about"
         aria-labelledby="about-heading"
-        className="border-t border-[#22282b] pt-10"
+        className="border-t border-[#22282b] pt-12"
       >
         <div className="grid gap-6 sm:grid-cols-12">
           <div className="sm:col-span-3">
