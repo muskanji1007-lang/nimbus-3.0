@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -11,9 +11,18 @@ import {
   Printer,
   RotateCcw,
 } from "lucide-react";
-import { BRANCH_OPTIONS, EVENT_CONFIG, YEAR_OPTIONS } from "@/config/event";
-import { submitRegistration } from "@/lib/api/registration";
 import {
+  BRANCH_OPTIONS,
+  EVENT_CONFIG,
+  FIXED_ELIGIBLE_YEAR,
+} from "@/config/event";
+import {
+  generateCollegeEmail,
+  submitRegistration,
+} from "@/lib/api/registration";
+import {
+  buildAkgecEmail,
+  normalizeStudentNumber,
   validateRegistrationField,
   validateRegistrationForm,
   type FieldErrors,
@@ -26,11 +35,11 @@ import type {
 
 const INITIAL_FORM: RegistrationPayload = {
   fullName: "",
+  studentNumber: "",
   email: "",
   phone: "",
-  rollNumber: "",
   branch: "",
-  year: "",
+  year: FIXED_ELIGIBLE_YEAR,
   section: "",
   teamName: "",
   motivation: "",
@@ -64,11 +73,44 @@ export function RegisterCard() {
       ? "ERROR"
       : "FORM";
 
+  // Sync generated @akgec.ac.in email from backend API when in live mode
+  useEffect(() => {
+    let active = true;
+
+    if (
+      form.fullName.trim().length >= 2 &&
+      /^\d{7,8}$/.test(form.studentNumber)
+    ) {
+      generateCollegeEmail(form.fullName, form.studentNumber).then((email) => {
+        if (active && email) {
+          setForm((prev) => (prev.email === email ? prev : { ...prev, email }));
+        }
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [form.fullName, form.studentNumber]);
+
   const updateField = <K extends RegistrationField>(
     field: K,
     value: RegistrationPayload[K]
   ) => {
-    const next = { ...form, [field]: value };
+    const sanitizedValue =
+      field === "studentNumber"
+        ? (normalizeStudentNumber(String(value)) as RegistrationPayload[K])
+        : value;
+
+    const next: RegistrationPayload = {
+      ...form,
+      [field]: sanitizedValue,
+    };
+
+    if (field === "fullName" || field === "studentNumber") {
+      next.email = buildAkgecEmail(next.fullName, next.studentNumber);
+    }
+
     setForm(next);
     setServerError(null);
 
@@ -93,9 +135,9 @@ export function RegisterCard() {
       setErrors(validation.errors);
       setTouched({
         fullName: true,
+        studentNumber: true,
         email: true,
         phone: true,
-        rollNumber: true,
         branch: true,
         year: true,
         section: true,
@@ -206,7 +248,7 @@ export function RegisterCard() {
                   <span className="text-[#edf1ef]">
                     {confirmedRecord.fullName}
                   </span>
-                  . Keep your Pass ID below for atrium check-in.
+                  . Keep your Pass ID below for event check-in.
                 </p>
               </div>
             </div>
@@ -221,8 +263,8 @@ export function RegisterCard() {
                   <p className="mt-1 truncate text-base font-bold text-[#edf1ef]">
                     {confirmedRecord.fullName}
                   </p>
-                  <p className="mt-0.5 font-mono text-xs text-[#8aa39b]">
-                    {confirmedRecord.rollNumber}
+                  <p className="mt-0.5 truncate font-mono text-xs text-[#8aa39b]">
+                    {confirmedRecord.email}
                   </p>
                 </div>
 
@@ -239,9 +281,9 @@ export function RegisterCard() {
 
               <dl className="grid grid-cols-2 gap-3 font-mono text-xs">
                 <div>
-                  <dt className="text-[10px] text-[#66726f]">BRANCH &amp; SEC</dt>
+                  <dt className="text-[10px] text-[#66726f]">STUDENT NO.</dt>
                   <dd className="mt-0.5 text-[#edf1ef]">
-                    {confirmedRecord.branch} • {confirmedRecord.section}
+                    {confirmedRecord.studentNumber}
                   </dd>
                 </div>
                 <div>
@@ -251,9 +293,9 @@ export function RegisterCard() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#66726f]">TEAM</dt>
+                  <dt className="text-[10px] text-[#66726f]">BRANCH &amp; SEC</dt>
                   <dd className="mt-0.5 text-[#edf1ef]">
-                    {confirmedRecord.teamName || "Solo"}
+                    {confirmedRecord.branch} • {confirmedRecord.section}
                   </dd>
                 </div>
                 <div>
@@ -340,29 +382,30 @@ export function RegisterCard() {
               )}
             </div>
 
-            {/* Email + Phone */}
+            {/* Student Number + Phone */}
             <div className="grid gap-3.5 sm:grid-cols-2">
               <div>
                 <label
-                  htmlFor="email"
+                  htmlFor="studentNumber"
                   className="mb-1.5 block font-mono text-[10px] tracking-[0.16em] text-[#9aa5a2]"
                 >
-                  EMAIL *
+                  STUDENT NUMBER *
                 </label>
                 <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="aarav@akgec.ac.in"
-                  value={form.email}
-                  onChange={(e) => updateField("email", e.target.value)}
-                  onBlur={() => handleBlur("email")}
-                  className={getFieldClassName(Boolean(errors.email))}
+                  id="studentNumber"
+                  name="studentNumber"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="2610042"
+                  value={form.studentNumber}
+                  onChange={(e) => updateField("studentNumber", e.target.value)}
+                  onBlur={() => handleBlur("studentNumber")}
+                  className={`${getFieldClassName(Boolean(errors.studentNumber))} font-mono`}
                 />
-                {errors.email && (
+                {errors.studentNumber && (
                   <p className="mt-1 text-[11px] text-[#e08b82]">
-                    {errors.email}
+                    {errors.studentNumber}
                   </p>
                 )}
               </div>
@@ -398,32 +441,36 @@ export function RegisterCard() {
               </div>
             </div>
 
-            {/* University Roll Number */}
+            {/* Auto-Generated AKGEC College Email */}
             <div>
-              <label
-                htmlFor="rollNumber"
-                className="mb-1.5 block font-mono text-[10px] tracking-[0.16em] text-[#9aa5a2]"
-              >
-                UNIVERSITY ROLL NUMBER *
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="email"
+                  className="font-mono text-[10px] tracking-[0.16em] text-[#9aa5a2]"
+                >
+                  AKGEC COLLEGE EMAIL
+                </label>
+                <span className="font-mono text-[10px] text-[#8aa39b]">
+                  AUTO-GENERATED
+                </span>
+              </div>
               <input
-                id="rollNumber"
-                name="rollNumber"
-                type="text"
-                placeholder="2300270100042"
-                value={form.rollNumber}
-                onChange={(e) => updateField("rollNumber", e.target.value)}
-                onBlur={() => handleBlur("rollNumber")}
-                className={`${getFieldClassName(Boolean(errors.rollNumber))} font-mono`}
+                id="email"
+                name="email"
+                type="email"
+                readOnly
+                value={form.email}
+                placeholder="firstname + studentno@akgec.ac.in"
+                className="w-full cursor-default border border-[#2a3235] bg-[#0c0f11] px-3 py-2.5 font-mono text-sm text-[#8aa39b] placeholder:text-[#525d5a] focus:outline-none"
               />
-              {errors.rollNumber && (
+              {errors.email && (
                 <p className="mt-1 text-[11px] text-[#e08b82]">
-                  {errors.rollNumber}
+                  {errors.email}
                 </p>
               )}
             </div>
 
-            {/* Branch + Year + Section */}
+            {/* Branch + Year (Fixed 1st Year) + Section */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div>
                 <label
@@ -465,39 +512,16 @@ export function RegisterCard() {
                   htmlFor="year"
                   className="mb-1.5 block font-mono text-[10px] tracking-[0.16em] text-[#9aa5a2]"
                 >
-                  YEAR *
+                  YEAR
                 </label>
-                <select
+                <input
                   id="year"
                   name="year"
-                  value={form.year}
-                  onChange={(e) =>
-                    updateField(
-                      "year",
-                      e.target.value as RegistrationPayload["year"]
-                    )
-                  }
-                  onBlur={() => handleBlur("year")}
-                  className={getFieldClassName(Boolean(errors.year))}
-                >
-                  <option value="" className="bg-[#101416] text-[#66726f]">
-                    Select
-                  </option>
-                  {YEAR_OPTIONS.map((yr) => (
-                    <option
-                      key={yr}
-                      value={yr}
-                      className="bg-[#101416] text-[#edf1ef]"
-                    >
-                      {yr}
-                    </option>
-                  ))}
-                </select>
-                {errors.year && (
-                  <p className="mt-1 text-[11px] text-[#e08b82]">
-                    {errors.year}
-                  </p>
-                )}
+                  type="text"
+                  readOnly
+                  value={FIXED_ELIGIBLE_YEAR}
+                  className="w-full cursor-default border border-[#2a3235] bg-[#0c0f11] px-3 py-2.5 text-sm font-medium text-[#edf1ef] focus:outline-none"
+                />
               </div>
 
               <div className="col-span-2 sm:col-span-1">
@@ -598,7 +622,7 @@ export function RegisterCard() {
             </button>
 
             <p className="pt-0.5 text-[11px] text-[#66726f]">
-              Confirmation will be sent to your email.
+              Confirmation will be sent to your @akgec.ac.in email.
             </p>
           </form>
         )}
