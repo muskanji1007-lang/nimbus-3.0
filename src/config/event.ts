@@ -4,8 +4,7 @@ export const EVENT_CONFIG = {
   organization: "CLOUD COMPUTING CELL, AKGEC",
   shortOrg: "CCC, AKGEC",
   establishedLine: "GHAZIABAD • ESTD DEC 2015",
-  nodeMeta: "NODE 01 // UNIT 45",
-  figureMeta: "FIG 01.0  REV 3.0",
+  websiteUrl: "https://www.cccakgec.com/",
   eventName: "NIMBUS 3.0",
   eventCode: "CCC-NMB-3.0",
   heroSubtitle: "A technical event on cloud, DevOps and infrastructure.",
@@ -40,13 +39,13 @@ export const EVENT_CONFIG = {
       { value: "2015", label: "ESTABLISHED" },
     ],
   },
-  contactEmail: "ccc@akgec.ac.in",
+  contactEmail: "cloudcomputing@akgec.ac.in",
   copyright: "© 2026 CCC AKGEC GHAZIABAD",
   socials: [
-    { label: "GITHUB", href: "https://github.com" },
-    { label: "LINKEDIN", href: "https://linkedin.com" },
-    { label: "X / TWITTER", href: "https://x.com" },
-    { label: "INSTAGRAM", href: "https://instagram.com" },
+    { label: "WEBSITE", href: "https://www.cccakgec.com/" },
+    { label: "GITHUB", href: "https://github.com/cccAKGEC" },
+    { label: "LINKEDIN", href: "https://www.linkedin.com" },
+    { label: "INSTAGRAM", href: "https://www.instagram.com" },
   ],
 } as const;
 
@@ -79,7 +78,6 @@ export interface ScheduleSession {
   title: string;
   description: string;
   location: string;
-  category: "KEYNOTE" | "LAB" | "OPS";
 }
 
 export const SCHEDULE_DAYS = [
@@ -96,7 +94,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Delegate verification, lab network provisioning, and printed datasheet pickup.",
     location: "ATRIUM DESK",
-    category: "OPS",
   },
   {
     id: "d1-keynote",
@@ -106,7 +103,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Raghavendra Nair — Senior Infrastructure Engineer, Alumni Track.",
     location: "SEMINAR HALL 1",
-    category: "KEYNOTE",
   },
   {
     id: "d1-cicd",
@@ -116,7 +112,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Terraform, immutable AMIs, and automated rollback drills on live nodes.",
     location: "CCC LAB 02",
-    category: "LAB",
   },
   {
     id: "d1-ebpf",
@@ -126,7 +121,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Kernel-level telemetry and low-overhead tracing for distributed workloads.",
     location: "SEMINAR HALL 1",
-    category: "KEYNOTE",
   },
   {
     id: "d1-sprint",
@@ -136,7 +130,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Problem statements, fault-injection rules, and Day 02 evaluation criteria.",
     location: "MAIN AUDITORIUM",
-    category: "OPS",
   },
   {
     id: "d2-chaos",
@@ -146,7 +139,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Simulating network partitions, pod evictions, and automated circuit breakers.",
     location: "CCC LAB 02",
-    category: "LAB",
   },
   {
     id: "d2-build",
@@ -156,7 +148,6 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Live infrastructure provisioning, Helm deployments, and mentor architecture reviews.",
     location: "CS / IT BLOCK LABS",
-    category: "LAB",
   },
   {
     id: "d2-postmortem",
@@ -166,6 +157,5 @@ export const TECHNICAL_PROGRAM: readonly ScheduleSession[] = [
     description:
       "Live latency/throughput audits, root-cause walkthroughs, and closing awards.",
     location: "SEMINAR HALL 1",
-    category: "KEYNOTE",
   },
 ] as const;
