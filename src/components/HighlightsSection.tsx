@@ -5,15 +5,15 @@ export function HighlightsSection() {
     <section
       id="highlights"
       aria-labelledby="highlights-heading"
-      className="pt-4"
+      className="pt-2"
     >
-      <div className="mb-8">
-        <p className="font-mono text-[10px] tracking-[0.2em] text-[#38bdf8]">
-          02 / HIGHLIGHTS
+      <div className="mb-7">
+        <p className="text-[11px] font-medium tracking-[0.16em] text-[#2eb8ff]">
+          HIGHLIGHTS
         </p>
         <h2
           id="highlights-heading"
-          className="mt-1.5 text-2xl font-bold tracking-tight text-[#f1f7ff] sm:text-3xl"
+          className="mt-1 text-2xl font-bold tracking-tight text-[#f3f6fa] sm:text-3xl"
         >
           Event Highlights
         </h2>
@@ -23,16 +23,16 @@ export function HighlightsSection() {
         {EVENT_CONFIG.highlights.map((item) => (
           <div
             key={item.index}
-            className="nimbus-glass group flex flex-col justify-between rounded-xl p-5 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#38bdf8]/55 hover:shadow-[0_14px_38px_rgba(46,184,255,0.14)]"
+            className="figma-card flex flex-col justify-between rounded-xl p-5 transition duration-200 hover:-translate-y-1 hover:border-white/20"
           >
             <div>
-              <span className="inline-flex rounded-md border border-[#38bdf8]/30 bg-[#0b1b30] px-2 py-0.5 font-mono text-[11px] tracking-[0.16em] text-[#38bdf8] transition group-hover:border-[#38bdf8]/60">
+              <span className="text-xs font-semibold text-[#2eb8ff]">
                 {item.index}
               </span>
-              <h3 className="mt-3.5 text-base font-semibold text-[#f1f7ff]">
+              <h3 className="mt-2.5 text-base font-semibold text-[#f3f6fa]">
                 {item.title}
               </h3>
-              <p className="mt-2 text-xs leading-relaxed text-[#94a9c4]">
+              <p className="mt-2 text-xs leading-relaxed text-[#8e9bb0]">
                 {item.description}
               </p>
             </div>
