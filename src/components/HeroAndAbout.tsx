@@ -1,28 +1,28 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { EVENT_CONFIG } from "@/config/event";
 
 export function HeroAndAbout() {
   return (
     <div className="space-y-16">
       {/* Hero Header */}
-      <section aria-labelledby="hero-title" className="space-y-7 pt-4">
-        <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-[#38bdf8]/35 bg-[#09182c]/85 px-4 py-1.5 font-mono text-[11px] tracking-[0.16em] text-[#7dd3fc] shadow-[0_0_24px_rgba(46,184,255,0.14)]">
-          <Sparkles className="h-3.5 w-3.5 text-[#38bdf8]" />
+      <section aria-labelledby="hero-title" className="space-y-6 pt-6">
+        <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#090d15]/90 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] text-[#7dd3fc]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#2eb8ff]" />
           TECHNICAL SOCIETY · {EVENT_CONFIG.shortOrg}
         </div>
 
         <div className="animate-fade-up-delay-1">
           <h1
             id="hero-title"
-            className="font-display bg-gradient-to-r from-white via-[#bae6fd] to-[#2eb8ff] bg-clip-text text-5xl font-black tracking-wider text-transparent drop-shadow-[0_0_28px_rgba(46,184,255,0.28)] sm:text-6xl lg:text-[4.5rem] lg:leading-[1.02]"
+            className="font-display bg-gradient-to-r from-white via-[#cbe9ff] to-[#2eb8ff] bg-clip-text text-5xl font-black tracking-wider text-transparent sm:text-6xl lg:text-[4.5rem] lg:leading-[1.02]"
           >
             {EVENT_CONFIG.eventName}
           </h1>
-          <p className="mt-3 font-mono text-xs font-semibold tracking-[0.26em] text-[#38bdf8]">
+          <p className="mt-3 text-xs font-semibold tracking-[0.22em] text-[#8e9bb0]">
             {EVENT_CONFIG.tagline}
           </p>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94a9c4] sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#8e9bb0] sm:text-lg">
             {EVENT_CONFIG.heroSubtitle}
           </p>
         </div>
@@ -31,54 +31,50 @@ export function HeroAndAbout() {
         <div className="animate-fade-up-delay-2 flex flex-wrap items-center gap-3.5">
           <Link
             href="/register"
-            className="cta-sheen inline-flex items-center gap-2 rounded-xl bg-[#2eb8ff] px-6 py-3.5 font-mono text-xs font-bold tracking-[0.14em] text-[#03101c] shadow-[0_0_28px_rgba(46,184,255,0.35)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#5cd0ff] hover:shadow-[0_0_36px_rgba(46,184,255,0.55)]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#2eb8ff] px-6 py-3 text-xs font-bold tracking-[0.08em] text-[#03101c] transition duration-200 hover:-translate-y-0.5 hover:bg-[#56c7ff]"
           >
-            REGISTER NOW
+            Register Now
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/#about"
-            className="rounded-xl border border-[#38bdf8]/25 bg-[#0a1120]/80 px-5 py-3.5 font-mono text-xs tracking-[0.14em] text-[#94a9c4] backdrop-blur-md transition duration-200 hover:-translate-y-0.5 hover:border-[#38bdf8]/60 hover:text-[#f1f7ff]"
+            className="rounded-lg border border-white/10 bg-[#090d15]/90 px-5 py-3 text-xs font-medium text-[#8e9bb0] transition duration-200 hover:border-white/25 hover:text-white"
           >
-            LEARN MORE
+            Learn More
           </Link>
         </div>
 
-        {/* 3-Column Event Specification Grid */}
-        <div className="animate-fade-up-delay-3 grid gap-4 sm:grid-cols-3">
+        {/* 3-Column Event Specs */}
+        <div className="animate-fade-up-delay-2 grid gap-4 pt-2 sm:grid-cols-3">
           {EVENT_CONFIG.specs.map((spec) => (
             <div
               key={spec.index}
-              className="nimbus-glass rounded-xl p-5 transition duration-300 hover:-translate-y-1 hover:border-[#38bdf8]/50"
+              className="figma-card rounded-xl p-5 transition duration-200 hover:-translate-y-0.5 hover:border-white/20"
             >
-              <p className="font-mono text-[10px] tracking-[0.18em] text-[#38bdf8]">
+              <p className="text-[11px] font-medium tracking-[0.12em] text-[#2eb8ff]">
                 {spec.index}
               </p>
-              <p className="mt-2 font-mono text-sm font-bold tracking-wider text-[#f1f7ff]">
+              <p className="mt-2 text-sm font-semibold text-[#f3f6fa]">
                 {spec.value}
               </p>
-              <p className="mt-1 text-xs text-[#94a9c4]">{spec.sub}</p>
+              <p className="mt-1 text-xs text-[#8e9bb0]">{spec.sub}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Section 01 - About the Cell */}
-      <section
-        id="about"
-        aria-labelledby="about-heading"
-        className="pt-4"
-      >
-        <div className="nimbus-glass rounded-2xl p-6 transition duration-300 hover:border-[#38bdf8]/35 sm:p-8">
+      {/* About Section */}
+      <section id="about" aria-labelledby="about-heading" className="pt-4">
+        <div className="figma-card rounded-2xl p-6 sm:p-8">
           <div className="grid gap-6 sm:grid-cols-12">
             <div className="sm:col-span-3">
-              <p className="font-mono text-[10px] tracking-[0.2em] text-[#38bdf8]">
-                SECTION
+              <p className="text-[11px] font-medium tracking-[0.16em] text-[#2eb8ff]">
+                ABOUT
               </p>
-              <p className="font-display mt-1 text-4xl font-bold text-[#bae6fd] sm:text-5xl">
+              <p className="font-display mt-1 text-4xl font-bold text-[#f3f6fa] sm:text-5xl">
                 {EVENT_CONFIG.about.sectionNumber}
               </p>
-              <p className="mt-2 font-mono text-[10px] tracking-[0.18em] text-[#5d728f]">
+              <p className="mt-2 text-[11px] tracking-[0.14em] text-[#58657a]">
                 {EVENT_CONFIG.about.sectionLabel}
               </p>
             </div>
@@ -86,7 +82,7 @@ export function HeroAndAbout() {
             <div className="space-y-4 sm:col-span-9">
               <h2
                 id="about-heading"
-                className="text-xl font-semibold leading-snug text-[#f1f7ff] sm:text-2xl"
+                className="text-xl font-semibold leading-snug text-[#f3f6fa] sm:text-2xl"
               >
                 {EVENT_CONFIG.about.heading}
               </h2>
@@ -94,20 +90,19 @@ export function HeroAndAbout() {
               {EVENT_CONFIG.about.paragraphs.map((paragraph) => (
                 <p
                   key={paragraph.slice(0, 24)}
-                  className="text-sm leading-relaxed text-[#94a9c4]"
+                  className="text-sm leading-relaxed text-[#8e9bb0]"
                 >
                   {paragraph}
                 </p>
               ))}
 
-              {/* Key Metrics Strip */}
-              <div className="grid grid-cols-3 gap-4 border-t border-[#38bdf8]/15 pt-5">
+              <div className="grid grid-cols-3 gap-4 border-t border-white/[0.07] pt-5">
                 {EVENT_CONFIG.about.stats.map((stat) => (
                   <div key={stat.label}>
-                    <p className="font-display text-2xl font-bold text-[#38bdf8] sm:text-3xl">
+                    <p className="font-display text-2xl font-bold text-[#2eb8ff] sm:text-3xl">
                       {stat.value}
                     </p>
-                    <p className="mt-1 font-mono text-[10px] tracking-[0.16em] text-[#94a9c4]">
+                    <p className="mt-1 text-[11px] tracking-[0.12em] text-[#8e9bb0]">
                       {stat.label}
                     </p>
                   </div>
