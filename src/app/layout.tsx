@@ -21,7 +21,7 @@ const orbitron = Orbitron({
 export const metadata: Metadata = {
   title: "NIMBUS 3.0 | Cloud Computing Cell, AKGEC",
   description:
-    "Official registration portal for NIMBUS 3.0 — a technical event on cloud, DevOps, and infrastructure by Cloud Computing Cell, AKGEC.",
+    "Official registration portal for NIMBUS 3.0 — Cloud Computing Cell, AKGEC.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} ${orbitron.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#03060c] text-[#f1f7ff] selection:bg-[#2eb8ff]/30 selection:text-white">
+      <body className="min-h-full flex flex-col bg-black text-[#f3f6fa] selection:bg-[#2eb8ff]/30 selection:text-white">
         {children}
       </body>
     </html>
