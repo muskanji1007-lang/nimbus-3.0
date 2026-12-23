@@ -1,24 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  /* NIMBUS 3.0 — Midnight Cyan Mesh Theme */
-  --bg-canvas: #03060c;
-  --bg-surface: rgba(10, 17, 32, 0.82);
-  --bg-surface-solid: #0a1120;
-  --bg-input: #070d19;
+  /* NIMBUS 3.0 — Pure Black + Subtle Ink Cards + Electric Sky Accent */
+  --bg-canvas: #000000;
+  --bg-card: rgba(9, 13, 21, 0.88);
+  --bg-input: #0c111b;
 
-  --border-outline: rgba(56, 189, 248, 0.22);
-  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-card: rgba(255, 255, 255, 0.08);
+  --border-focus: #38bdf8;
 
-  --accent-cyan: #2eb8ff;
-  --accent-cyan-bright: #5cd0ff;
+  --accent-sky: #2eb8ff;
+  --accent-sky-hover: #56c7ff;
   --accent-ink: #03101c;
 
-  --text-primary: #f1f7ff;
-  --text-secondary: #94a9c4;
-  --text-muted: #5d728f;
-
-  --status-error: #fb7185;
+  --text-primary: #f3f6fa;
+  --text-secondary: #8e9bb0;
+  --text-muted: #58657a;
 }
 
 @theme inline {
@@ -35,7 +32,7 @@ html {
 }
 
 body {
-  background-color: var(--bg-canvas);
+  background-color: #000000;
   color: var(--text-primary);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
@@ -45,24 +42,17 @@ body {
   font-family: var(--font-orbitron), var(--font-geist-sans), sans-serif;
 }
 
-.nimbus-glass {
-  background: linear-gradient(
-    180deg,
-    rgba(12, 20, 38, 0.84) 0%,
-    rgba(7, 13, 25, 0.92) 100%
-  );
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  backdrop-filter: blur(18px);
-  box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(125, 211, 252, 0.08);
+.figma-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  backdrop-filter: blur(14px);
 }
 
-/* Smooth reveal animations */
+/* Subtle, tasteful motion */
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -73,7 +63,7 @@ body {
 @keyframes step-in {
   from {
     opacity: 0;
-    transform: translateX(10px);
+    transform: translateX(8px);
   }
   to {
     opacity: 1;
@@ -81,64 +71,26 @@ body {
   }
 }
 
-@keyframes sheen-sweep {
-  0% {
-    transform: translateX(-140%) skewX(-20deg);
-  }
-  100% {
-    transform: translateX(240%) skewX(-20deg);
-  }
-}
-
 .animate-fade-up {
-  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-fade-up-delay-1 {
-  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+  animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
 }
 
 .animate-fade-up-delay-2 {
-  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
-}
-
-.animate-fade-up-delay-3 {
-  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+  animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
 .animate-step-in {
-  animation: step-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.cta-sheen {
-  position: relative;
-  overflow: hidden;
-}
-
-.cta-sheen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.32),
-    transparent
-  );
-  transform: translateX(-140%) skewX(-20deg);
-  transition: transform 0.65s ease;
-}
-
-.cta-sheen:hover::after {
-  animation: sheen-sweep 0.75s ease forwards;
+  animation: step-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-fade-up-delay-1,
   .animate-fade-up-delay-2,
-  .animate-fade-up-delay-3,
   .animate-step-in {
     animation: none;
   }
