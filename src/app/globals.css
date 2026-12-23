@@ -1,26 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  /* NIMBUS 3.0 — Industrial Blueprint Design System */
-  --bg-canvas: #0e1113;
-  --bg-surface: #131719;
-  --bg-surface-low: #101416;
-  --bg-surface-elevated: #171c1f;
+  /* NIMBUS 3.0 — Midnight Cyan Mesh Theme */
+  --bg-canvas: #03060c;
+  --bg-surface: rgba(10, 17, 32, 0.82);
+  --bg-surface-solid: #0a1120;
+  --bg-input: #070d19;
 
-  --border-outline: #2a3235;
-  --border-outline-variant: #1e2427;
+  --border-outline: rgba(56, 189, 248, 0.22);
+  --border-subtle: rgba(148, 163, 184, 0.14);
 
-  --primary-sage: #8aa39b;
-  --primary-sage-hover: #9db5ad;
-  --primary-ink: #0d1112;
+  --accent-cyan: #2eb8ff;
+  --accent-cyan-bright: #5cd0ff;
+  --accent-ink: #03101c;
 
-  --text-primary: #edf1ef;
-  --text-secondary: #9aa5a2;
-  --text-muted: #66726f;
+  --text-primary: #f1f7ff;
+  --text-secondary: #94a9c4;
+  --text-muted: #5d728f;
 
-  --status-success: #8aa39b;
-  --status-error: #a85a52;
-  --status-error-text: #e08b82;
+  --status-error: #fb7185;
 }
 
 @theme inline {
@@ -28,6 +26,7 @@
   --color-foreground: var(--text-primary);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-orbitron);
 }
 
 html {
@@ -42,30 +41,107 @@ body {
   overflow-x: hidden;
 }
 
-/* Precision architectural blueprint grid */
-.blueprint-grid {
-  background-image:
-    linear-gradient(to right, rgba(138, 163, 155, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(138, 163, 155, 0.045) 1px, transparent 1px);
-  background-size: 48px 48px;
+.font-display {
+  font-family: var(--font-orbitron), var(--font-geist-sans), sans-serif;
 }
 
-.blueprint-vignette {
-  background: radial-gradient(
-    80% 60% at 50% 0%,
-    rgba(138, 163, 155, 0.06),
-    transparent 70%
+.nimbus-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(12, 20, 38, 0.84) 0%,
+    rgba(7, 13, 25, 0.92) 100%
   );
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(125, 211, 252, 0.08);
 }
 
-.industrial-panel {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-outline);
+/* Smooth reveal animations */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.industrial-inset {
-  background-color: var(--bg-surface-low);
-  border: 1px solid var(--border-outline-variant);
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sheen-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fade-up-delay-1 {
+  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.animate-fade-up-delay-2 {
+  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+.animate-fade-up-delay-3 {
+  animation: fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+.animate-step-in {
+  animation: step-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.cta-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.32),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-20deg);
+  transition: transform 0.65s ease;
+}
+
+.cta-sheen:hover::after {
+  animation: sheen-sweep 0.75s ease forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-up-delay-1,
+  .animate-fade-up-delay-2,
+  .animate-fade-up-delay-3,
+  .animate-step-in {
+    animation: none;
+  }
 }
 
 @media print {
