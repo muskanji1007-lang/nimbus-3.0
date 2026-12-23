@@ -2,13 +2,13 @@ import { FaqSection } from "@/components/FaqSection";
 import { Footer } from "@/components/Footer";
 import { HeroAndAbout } from "@/components/HeroAndAbout";
 import { HighlightsSection } from "@/components/HighlightsSection";
+import { MeshBackground } from "@/components/MeshBackground";
 import { Navbar } from "@/components/Navbar";
 
 export default function Home() {
   return (
     <div id="top" className="relative flex min-h-screen flex-col">
-      <div className="pointer-events-none fixed inset-0 -z-10 blueprint-grid" />
-      <div className="pointer-events-none fixed inset-0 -z-10 blueprint-vignette" />
+      <MeshBackground />
 
       <Navbar />
 
