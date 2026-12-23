@@ -10,54 +10,52 @@ export function Navbar() {
   const isRegisterPage = pathname === "/register";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#38bdf8]/15 bg-[#03060c]/80 backdrop-blur-xl print:hidden">
+    <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-black/80 backdrop-blur-md print:hidden">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
         <Link href="/" className="group flex items-center gap-3">
           <Image
             src="/ccc-logo.png"
             alt="Cloud Computing Cell AKGEC logo"
-            width={32}
-            height={32}
-            className="h-8 w-8 object-contain transition-transform duration-300 group-hover:scale-105"
+            width={30}
+            height={30}
+            className="h-7 w-7 object-contain transition-transform duration-200 group-hover:scale-105"
             priority
           />
-          <span className="font-mono text-xs font-semibold tracking-[0.14em] text-[#f1f7ff]">
+          <span className="text-xs font-semibold tracking-[0.12em] text-[#f3f6fa]">
             {EVENT_CONFIG.organization}
           </span>
         </Link>
 
         <nav
           aria-label="Primary"
-          className="flex items-center gap-5 font-mono text-[11px] tracking-[0.16em] text-[#94a9c4] sm:gap-7"
+          className="flex items-center gap-5 text-xs tracking-[0.1em] text-[#8e9bb0] sm:gap-7"
         >
           <Link
             href="/#about"
-            className="hidden transition duration-200 hover:text-[#38bdf8] sm:inline"
+            className="hidden transition hover:text-white sm:inline"
           >
-            ABOUT
+            About
           </Link>
           <Link
             href="/#highlights"
-            className="hidden transition duration-200 hover:text-[#38bdf8] sm:inline"
+            className="hidden transition hover:text-white sm:inline"
           >
-            HIGHLIGHTS
+            Highlights
           </Link>
           <Link
             href="/#faq"
-            className="hidden transition duration-200 hover:text-[#38bdf8] sm:inline"
+            className="hidden transition hover:text-white sm:inline"
           >
             FAQ
           </Link>
-          <Link
-            href="/register"
-            className={`cta-sheen rounded-lg px-4 py-2 font-bold transition duration-200 ${
-              isRegisterPage
-                ? "bg-[#5cd0ff] text-[#03101c] shadow-[0_0_24px_rgba(46,184,255,0.45)]"
-                : "bg-[#2eb8ff] text-[#03101c] shadow-[0_0_20px_rgba(46,184,255,0.28)] hover:bg-[#5cd0ff] hover:shadow-[0_0_28px_rgba(46,184,255,0.5)]"
-            }`}
-          >
-            REGISTER
-          </Link>
+          {!isRegisterPage && (
+            <Link
+              href="/register"
+              className="rounded-lg bg-[#2eb8ff] px-4 py-1.5 font-semibold text-[#03101c] transition hover:bg-[#56c7ff]"
+            >
+              Register
+            </Link>
+          )}
         </nav>
       </div>
     </header>
