@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Image from "next/image";
 import {
   AlertCircle,
   ArrowLeft,
@@ -55,10 +54,10 @@ const STEP_1_FIELDS: RegistrationField[] = [
 ];
 
 function getFieldClassName(hasError: boolean): string {
-  return `w-full rounded-xl border bg-[#070d19]/90 px-3.5 py-2.5 text-sm text-[#f1f7ff] placeholder:text-[#5d728f] transition duration-200 focus:outline-none focus:ring-2 ${
+  return `w-full rounded-lg border bg-[#0c111b] px-3.5 py-2.5 text-sm text-[#f3f6fa] placeholder:text-[#58657a] transition duration-150 focus:outline-none focus:ring-1 ${
     hasError
-      ? "border-[#fb7185]/70 focus:border-[#fb7185] focus:ring-[#fb7185]/20"
-      : "border-[#38bdf8]/20 hover:border-[#38bdf8]/45 focus:border-[#2eb8ff] focus:ring-[#2eb8ff]/20"
+      ? "border-rose-500/70 focus:border-rose-400 focus:ring-rose-500/30"
+      : "border-white/10 hover:border-white/20 focus:border-[#2eb8ff] focus:ring-[#2eb8ff]/30"
   }`;
 }
 
@@ -219,467 +218,424 @@ export function RegisterCard() {
     <aside
       id="register"
       aria-labelledby="register-card-title"
-      className="nimbus-glass animate-fade-up-delay-1 overflow-hidden rounded-2xl"
+      className="figma-card animate-fade-up-delay-1 rounded-2xl p-6 sm:p-7"
     >
-      {/* Card Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#38bdf8]/15 bg-[#070d19]/75 px-6 py-4">
+      {/* Header matching Figma REGISTRATION PORTAL */}
+      <div className="mb-6 flex items-center justify-between gap-3">
         <div>
-          <p className="font-mono text-[10px] tracking-[0.2em] text-[#38bdf8]">
+          <p className="text-[11px] font-semibold tracking-[0.14em] text-[#8e9bb0]">
             REGISTRATION PORTAL
           </p>
           <h2
             id="register-card-title"
-            className="mt-0.5 text-lg font-bold text-[#f1f7ff]"
+            className="mt-1 text-lg font-semibold text-[#f3f6fa]"
           >
-            {confirmedRecord
-              ? "Pass Provisioned"
-              : "Participant Registration"}
+            {confirmedRecord ? "Registration Confirmed" : "Participant Details"}
           </h2>
         </div>
 
-        <span className="rounded-full border border-[#38bdf8]/35 bg-[#0b1b30] px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-[#7dd3fc]">
-          {confirmedRecord ? "CONFIRMED" : `0${step} / 02`}
+        <span className="rounded-md border border-white/10 bg-[#0c111b] px-2.5 py-1 text-[11px] font-medium text-[#8e9bb0]">
+          {confirmedRecord ? "Confirmed" : `0${step} / 02`}
         </span>
       </div>
 
-      <div className="p-6 sm:p-7">
-        {confirmedRecord ? (
-          <div className="animate-step-in space-y-5">
-            <div className="flex items-start gap-3 rounded-xl border border-[#38bdf8]/35 bg-[#2eb8ff]/10 p-4">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#38bdf8]" />
-              <div>
-                <p className="font-mono text-xs font-semibold tracking-wider text-[#f1f7ff]">
-                  Registration Confirmed
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#94a9c4]">
-                  Your slot for{" "}
-                  <span className="text-[#f1f7ff]">
-                    {EVENT_CONFIG.eventName}
-                  </span>{" "}
-                  is confirmed for{" "}
-                  <span className="text-[#f1f7ff]">
-                    {confirmedRecord.fullName}
-                  </span>
-                  . Keep your Pass ID below for event check-in.
-                </p>
-              </div>
+      {confirmedRecord ? (
+        <div className="animate-step-in space-y-6">
+          <div className="flex items-start gap-3 border-b border-white/[0.08] pb-5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#2eb8ff]" />
+            <div>
+              <p className="text-sm font-medium text-[#f3f6fa]">
+                Your seat for {EVENT_CONFIG.eventName} is reserved.
+              </p>
+              <p className="mt-1 text-xs text-[#8e9bb0]">
+                Keep your Pass ID for check-in at {EVENT_CONFIG.specs[1].value}.
+              </p>
             </div>
+          </div>
 
-            {/* Delegate Pass Card */}
-            <div className="rounded-xl border border-[#38bdf8]/25 bg-[#070d19]/90 p-5">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="font-mono text-[10px] tracking-[0.18em] text-[#5d728f]">
-                    {EVENT_CONFIG.eventName} · {EVENT_CONFIG.shortOrg}
-                  </p>
-                  <p className="mt-1 truncate text-lg font-bold text-[#f1f7ff]">
-                    {confirmedRecord.fullName}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-xs text-[#38bdf8]">
-                    {confirmedRecord.email}
-                  </p>
-                </div>
-
-                <Image
-                  src="/ccc-logo.png"
-                  alt="CCC AKGEC"
-                  width={40}
-                  height={40}
-                  className="h-10 w-10 shrink-0 object-contain opacity-95"
-                />
-              </div>
-
-              <div className="my-4 border-t border-dashed border-[#38bdf8]/20" />
-
-              <dl className="grid grid-cols-2 gap-3.5 font-mono text-xs">
-                <div>
-                  <dt className="text-[10px] text-[#5d728f]">STUDENT NO.</dt>
-                  <dd className="mt-0.5 text-[#f1f7ff]">
-                    {confirmedRecord.studentNumber}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] text-[#5d728f]">YEAR</dt>
-                  <dd className="mt-0.5 text-[#f1f7ff]">
-                    {confirmedRecord.year}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] text-[#5d728f]">BRANCH &amp; SEC</dt>
-                  <dd className="mt-0.5 text-[#f1f7ff]">
-                    {confirmedRecord.branch} • {confirmedRecord.section}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] text-[#5d728f]">PASS ID</dt>
-                  <dd className="mt-0.5 font-bold text-[#38bdf8]">
-                    {confirmedRecord.passId}
-                  </dd>
-                </div>
-              </dl>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
+            <div>
+              <dt className="text-xs text-[#58657a]">Name</dt>
+              <dd className="mt-0.5 font-medium text-[#f3f6fa]">
+                {confirmedRecord.fullName}
+              </dd>
             </div>
-
-            <div className="grid grid-cols-2 gap-3 print:hidden">
-              <button
-                type="button"
-                onClick={handleCopyPassId}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#38bdf8]/25 bg-[#070d19] px-3 py-2.5 font-mono text-[11px] font-medium text-[#f1f7ff] transition hover:border-[#38bdf8]"
-              >
-                {copiedId ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#38bdf8]" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 text-[#38bdf8]" />
-                    Copy Pass ID
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#38bdf8]/25 bg-[#070d19] px-3 py-2.5 font-mono text-[11px] font-medium text-[#f1f7ff] transition hover:border-[#38bdf8]"
-              >
-                <Printer className="h-3.5 w-3.5 text-[#38bdf8]" />
-                Print Pass
-              </button>
+            <div>
+              <dt className="text-xs text-[#58657a]">Student Number</dt>
+              <dd className="mt-0.5 font-mono text-[#f3f6fa]">
+                {confirmedRecord.studentNumber}
+              </dd>
             </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-[#58657a]">College Email</dt>
+              <dd className="mt-0.5 font-mono text-xs text-[#7dd3fc]">
+                {confirmedRecord.email}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[#58657a]">Branch &amp; Section</dt>
+              <dd className="mt-0.5 text-[#f3f6fa]">
+                {confirmedRecord.branch} · {confirmedRecord.section} (
+                {confirmedRecord.year})
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[#58657a]">Pass ID</dt>
+              <dd className="mt-0.5 font-mono font-semibold text-[#2eb8ff]">
+                {confirmedRecord.passId}
+              </dd>
+            </div>
+          </dl>
 
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-white/[0.08] pt-5 print:hidden">
+            <button
+              type="button"
+              onClick={handleCopyPassId}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2eb8ff] px-3 py-2.5 text-xs font-bold text-[#03101c] transition hover:bg-[#56c7ff]"
+            >
+              {copiedId ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Pass ID
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#0c111b] px-4 py-2.5 text-xs font-medium text-[#f3f6fa] transition hover:border-white/25"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print
+            </button>
             <button
               type="button"
               onClick={handleResetForm}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#38bdf8]/20 bg-[#0a1120] px-4 py-2.5 font-mono text-[11px] tracking-wider text-[#94a9c4] transition hover:border-[#38bdf8]/50 hover:text-[#f1f7ff] print:hidden"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-transparent px-3 py-2.5 text-xs text-[#8e9bb0] transition hover:border-white/25 hover:text-white"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              REGISTER ANOTHER
+              New
             </button>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {serverError && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-[#fb7185]/50 bg-[#fb7185]/10 p-3 text-xs text-[#fda4af]"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{serverError}</span>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {serverError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{serverError}</span>
+            </div>
+          )}
+
+          {step === 1 ? (
+            <div key="step-1" className="animate-step-in space-y-4">
+              <div>
+                <label
+                  htmlFor="fullName"
+                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
+                >
+                  Full Name
+                </label>
+                <input
+                  id="fullName"
+                  name="fullName"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Enter Name"
+                  value={form.fullName}
+                  onChange={(e) => updateField("fullName", e.target.value)}
+                  onBlur={() => handleBlur("fullName")}
+                  className={getFieldClassName(Boolean(errors.fullName))}
+                />
+                {errors.fullName && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.fullName}
+                  </p>
+                )}
               </div>
-            )}
 
-            {step === 1 ? (
-              <div key="step-1" className="animate-step-in space-y-4">
+              <div>
+                <label
+                  htmlFor="studentNumber"
+                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
+                >
+                  Student Number
+                </label>
+                <input
+                  id="studentNumber"
+                  name="studentNumber"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Enter Student Number"
+                  value={form.studentNumber}
+                  onChange={(e) => updateField("studentNumber", e.target.value)}
+                  onBlur={() => handleBlur("studentNumber")}
+                  className={getFieldClassName(Boolean(errors.studentNumber))}
+                />
+                {errors.studentNumber && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.studentNumber}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="email"
+                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
+                >
+                  College Email (Auto-filled)
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  readOnly
+                  value={form.email}
+                  placeholder="College Email (Auto-filled)"
+                  className="w-full cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#7dd3fc] placeholder:text-[#58657a] focus:outline-none"
+                />
+                {errors.email && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.email}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="phone"
+                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
+                >
+                  Phone / WhatsApp
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-xs text-[#58657a]">
+                    +91
+                  </span>
+                  <input
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="98765 43210"
+                    value={form.phone}
+                    onChange={(e) => updateField("phone", e.target.value)}
+                    onBlur={() => handleBlur("phone")}
+                    className={`${getFieldClassName(Boolean(errors.phone))} pl-11`}
+                  />
+                </div>
+                {errors.phone && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.phone}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:bg-[#56c7ff]"
+              >
+                Continue to Step 2
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div key="step-2" className="animate-step-in space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div>
                   <label
-                    htmlFor="fullName"
-                    className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
+                    htmlFor="branch"
+                    className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
                   >
-                    Full Name *
+                    Branch
                   </label>
-                  <input
-                    id="fullName"
-                    name="fullName"
-                    type="text"
-                    autoComplete="name"
-                    placeholder="Enter Name"
-                    value={form.fullName}
-                    onChange={(e) => updateField("fullName", e.target.value)}
-                    onBlur={() => handleBlur("fullName")}
-                    className={getFieldClassName(Boolean(errors.fullName))}
-                  />
-                  {errors.fullName && (
-                    <p className="mt-1 text-[11px] text-[#fda4af]">
-                      {errors.fullName}
+                  <select
+                    id="branch"
+                    name="branch"
+                    value={form.branch}
+                    onChange={(e) => updateField("branch", e.target.value)}
+                    onBlur={() => handleBlur("branch")}
+                    className={getFieldClassName(Boolean(errors.branch))}
+                  >
+                    <option value="" className="bg-[#0c111b] text-[#58657a]">
+                      Select
+                    </option>
+                    {BRANCH_OPTIONS.map((branch) => (
+                      <option
+                        key={branch}
+                        value={branch}
+                        className="bg-[#0c111b] text-[#f3f6fa]"
+                      >
+                        {branch}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.branch && (
+                    <p className="mt-1 text-[11px] text-rose-400">
+                      {errors.branch}
                     </p>
                   )}
                 </div>
 
                 <div>
                   <label
-                    htmlFor="studentNumber"
-                    className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
+                    htmlFor="year"
+                    className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
                   >
-                    Student Number *
+                    Year
                   </label>
                   <input
-                    id="studentNumber"
-                    name="studentNumber"
+                    id="year"
+                    name="year"
                     type="text"
-                    inputMode="numeric"
-                    maxLength={8}
-                    placeholder="Enter Student Number (e.g. 2610042)"
-                    value={form.studentNumber}
-                    onChange={(e) =>
-                      updateField("studentNumber", e.target.value)
-                    }
-                    onBlur={() => handleBlur("studentNumber")}
-                    className={`${getFieldClassName(Boolean(errors.studentNumber))} font-mono`}
-                  />
-                  {errors.studentNumber && (
-                    <p className="mt-1 text-[11px] text-[#fda4af]">
-                      {errors.studentNumber}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label
-                      htmlFor="email"
-                      className="text-xs font-medium text-[#94a9c4]"
-                    >
-                      College Email (Auto-filled)
-                    </label>
-                    <span className="font-mono text-[10px] text-[#38bdf8]">
-                      @akgec.ac.in
-                    </span>
-                  </div>
-                  <input
-                    id="email"
-                    name="email"
-                    type="email"
                     readOnly
-                    value={form.email}
-                    placeholder="College Email (Auto-filled)"
-                    className="w-full cursor-default rounded-xl border border-[#38bdf8]/20 bg-[#050a14] px-3.5 py-2.5 font-mono text-sm text-[#7dd3fc] placeholder:text-[#5d728f] focus:outline-none"
+                    value={FIXED_ELIGIBLE_YEAR}
+                    className="w-full cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#f3f6fa] focus:outline-none"
                   />
-                  {errors.email && (
-                    <p className="mt-1 text-[11px] text-[#fda4af]">
-                      {errors.email}
-                    </p>
-                  )}
                 </div>
 
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label
-                    htmlFor="phone"
-                    className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
+                    htmlFor="section"
+                    className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
                   >
-                    Phone / WhatsApp *
+                    Section
                   </label>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-xs text-[#5d728f]">
-                      +91
-                    </span>
-                    <input
-                      id="phone"
-                      name="phone"
-                      type="tel"
-                      autoComplete="tel"
-                      placeholder="98765 43210"
-                      value={form.phone}
-                      onChange={(e) => updateField("phone", e.target.value)}
-                      onBlur={() => handleBlur("phone")}
-                      className={`${getFieldClassName(Boolean(errors.phone))} pl-12`}
-                    />
-                  </div>
-                  {errors.phone && (
-                    <p className="mt-1 text-[11px] text-[#fda4af]">
-                      {errors.phone}
+                  <input
+                    id="section"
+                    name="section"
+                    type="text"
+                    placeholder="CS-2"
+                    value={form.section}
+                    onChange={(e) => updateField("section", e.target.value)}
+                    onBlur={() => handleBlur("section")}
+                    className={getFieldClassName(Boolean(errors.section))}
+                  />
+                  {errors.section && (
+                    <p className="mt-1 text-[11px] text-rose-400">
+                      {errors.section}
                     </p>
                   )}
                 </div>
+              </div>
 
+              <div>
+                <label
+                  htmlFor="teamName"
+                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
+                >
+                  Team Name (Optional)
+                </label>
+                <input
+                  id="teamName"
+                  name="teamName"
+                  type="text"
+                  placeholder="Optional"
+                  value={form.teamName || ""}
+                  onChange={(e) => updateField("teamName", e.target.value)}
+                  onBlur={() => handleBlur("teamName")}
+                  className={getFieldClassName(Boolean(errors.teamName))}
+                />
+                {errors.teamName && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.teamName}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label
+                    htmlFor="motivation"
+                    className="text-xs font-medium text-[#8e9bb0]"
+                  >
+                    Why do you want to join?
+                  </label>
+                  <span className="text-[11px] text-[#58657a]">
+                    {form.motivation.length}/400
+                  </span>
+                </div>
+                <textarea
+                  id="motivation"
+                  name="motivation"
+                  rows={3}
+                  maxLength={400}
+                  placeholder="Share briefly what excites you about Nimbus 3.0..."
+                  value={form.motivation}
+                  onChange={(e) => updateField("motivation", e.target.value)}
+                  onBlur={() => handleBlur("motivation")}
+                  className={`${getFieldClassName(Boolean(errors.motivation))} resize-none`}
+                />
+                {errors.motivation && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.motivation}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={handleNextStep}
-                  className="cta-sheen mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] shadow-[0_0_24px_rgba(46,184,255,0.32)] transition duration-200 hover:bg-[#5cd0ff]"
+                  onClick={() => {
+                    setServerError(null);
+                    setStep(1);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#0c111b] px-4 py-3 text-xs font-medium text-[#8e9bb0] transition hover:border-white/25 hover:text-white"
                 >
-                  Continue to Step 2
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:bg-[#56c7ff] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Submitting...
+                    </>
+                  ) : (
+                    <>
+                      Submit Registration
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
               </div>
-            ) : (
-              <div key="step-2" className="animate-step-in space-y-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label
-                      htmlFor="branch"
-                      className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
-                    >
-                      Branch *
-                    </label>
-                    <select
-                      id="branch"
-                      name="branch"
-                      value={form.branch}
-                      onChange={(e) => updateField("branch", e.target.value)}
-                      onBlur={() => handleBlur("branch")}
-                      className={getFieldClassName(Boolean(errors.branch))}
-                    >
-                      <option
-                        value=""
-                        className="bg-[#070d19] text-[#5d728f]"
-                      >
-                        Select
-                      </option>
-                      {BRANCH_OPTIONS.map((branch) => (
-                        <option
-                          key={branch}
-                          value={branch}
-                          className="bg-[#070d19] text-[#f1f7ff]"
-                        >
-                          {branch}
-                        </option>
-                      ))}
-                    </select>
-                    {errors.branch && (
-                      <p className="mt-1 text-[11px] text-[#fda4af]">
-                        {errors.branch}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="year"
-                      className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
-                    >
-                      Year
-                    </label>
-                    <input
-                      id="year"
-                      name="year"
-                      type="text"
-                      readOnly
-                      value={FIXED_ELIGIBLE_YEAR}
-                      className="w-full cursor-default rounded-xl border border-[#38bdf8]/20 bg-[#050a14] px-3.5 py-2.5 text-sm font-medium text-[#f1f7ff] focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="col-span-2 sm:col-span-1">
-                    <label
-                      htmlFor="section"
-                      className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
-                    >
-                      Section *
-                    </label>
-                    <input
-                      id="section"
-                      name="section"
-                      type="text"
-                      placeholder="CS-2"
-                      value={form.section}
-                      onChange={(e) => updateField("section", e.target.value)}
-                      onBlur={() => handleBlur("section")}
-                      className={getFieldClassName(Boolean(errors.section))}
-                    />
-                    {errors.section && (
-                      <p className="mt-1 text-[11px] text-[#fda4af]">
-                        {errors.section}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="teamName"
-                    className="mb-1.5 block text-xs font-medium text-[#94a9c4]"
-                  >
-                    Team Name (Optional)
-                  </label>
-                  <input
-                    id="teamName"
-                    name="teamName"
-                    type="text"
-                    placeholder="k8s-breakers"
-                    value={form.teamName || ""}
-                    onChange={(e) => updateField("teamName", e.target.value)}
-                    onBlur={() => handleBlur("teamName")}
-                    className={getFieldClassName(Boolean(errors.teamName))}
-                  />
-                  {errors.teamName && (
-                    <p className="mt-1 text-[11px] text-[#fda4af]">
-                      {errors.teamName}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label
-                      htmlFor="motivation"
-                      className="text-xs font-medium text-[#94a9c4]"
-                    >
-                      Why do you want to join? *
-                    </label>
-                    <span className="font-mono text-[10px] text-[#5d728f]">
-                      {form.motivation.length}/400
-                    </span>
-                  </div>
-                  <textarea
-                    id="motivation"
-                    name="motivation"
-                    rows={3}
-                    maxLength={400}
-                    placeholder="Building self-hosted Kubernetes clusters and automating deployment pipelines..."
-                    value={form.motivation}
-                    onChange={(e) => updateField("motivation", e.target.value)}
-                    onBlur={() => handleBlur("motivation")}
-                    className={`${getFieldClassName(Boolean(errors.motivation))} resize-none`}
-                  />
-                  {errors.motivation && (
-                    <p className="mt-1 text-[11px] text-[#fda4af]">
-                      {errors.motivation}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setServerError(null);
-                      setStep(1);
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#38bdf8]/25 bg-[#070d19] px-4 py-3 text-xs font-semibold text-[#94a9c4] transition hover:border-[#38bdf8]/60 hover:text-[#f1f7ff]"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    Back
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="cta-sheen flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] shadow-[0_0_24px_rgba(46,184,255,0.35)] transition duration-200 hover:bg-[#5cd0ff] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Submitting...
-                      </>
-                    ) : (
-                      <>
-                        Submit Registration
-                        <ArrowRight className="h-4 w-4" />
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* 2-segment progress bar matching Figma design */}
-            <div
-              aria-hidden="true"
-              className="flex items-center justify-center gap-2 pt-2"
-            >
-              <span
-                className={`h-1 rounded-full transition-all duration-300 ${
-                  step === 1 ? "w-7 bg-[#2eb8ff]" : "w-3.5 bg-[#1e3a5f]"
-                }`}
-              />
-              <span
-                className={`h-1 rounded-full transition-all duration-300 ${
-                  step === 2 ? "w-7 bg-[#2eb8ff]" : "w-3.5 bg-[#1e3a5f]"
-                }`}
-              />
             </div>
-          </form>
-        )}
-      </div>
+          )}
+
+          {/* 2-segment progress pill */}
+          <div
+            aria-hidden="true"
+            className="flex items-center justify-center gap-2 pt-2"
+          >
+            <span
+              className={`h-1 rounded-full transition-all duration-300 ${
+                step === 1 ? "w-7 bg-[#2eb8ff]" : "w-3.5 bg-white/15"
+              }`}
+            />
+            <span
+              className={`h-1 rounded-full transition-all duration-300 ${
+                step === 2 ? "w-7 bg-[#2eb8ff]" : "w-3.5 bg-white/15"
+              }`}
+            />
+          </div>
+        </form>
+      )}
     </aside>
   );
 }
