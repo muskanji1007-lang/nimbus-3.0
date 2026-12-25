@@ -213,7 +213,7 @@ export function RegisterCard() {
     setOtpNotice(result.detail);
   };
 
-  const handleVerifyOtp = async () => {
+  const handleVerifyOtp = async (advanceOnSuccess = false) => {
     setOtpError(null);
     setOtpNotice(null);
 
@@ -238,11 +238,26 @@ export function RegisterCard() {
     setIsEmailVerified(true);
     setErrors((prev) => ({ ...prev, verificationSessionId: undefined }));
     setOtpNotice(result.detail);
+
+    if (advanceOnSuccess) {
+      setStep(2);
+    }
   };
 
-  const handleNextStep = () => {
+  const handleStep1PrimaryAction = async () => {
     setServerError(null);
     setOtpError(null);
+
+    if (!otpSent && !isEmailVerified) {
+      await handleSendOtp();
+      return;
+    }
+
+    if (otpSent && !isEmailVerified) {
+      await handleVerifyOtp(true);
+      return;
+    }
+
     const stepErrors: FieldErrors = {};
     const stepTouched: Partial<Record<RegistrationField, boolean>> = {};
 
@@ -255,22 +270,15 @@ export function RegisterCard() {
     setTouched((prev) => ({ ...prev, ...stepTouched }));
     setErrors((prev) => ({ ...prev, ...stepErrors }));
 
-    if (Object.keys(stepErrors).length > 0) {
-      return;
+    if (Object.keys(stepErrors).length === 0) {
+      setStep(2);
     }
-
-    if (!isEmailVerified || !form.verificationSessionId) {
-      setOtpError("Verify your @akgec.ac.in email with OTP before continuing.");
-      return;
-    }
-
-    setStep(2);
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (step === 1) {
-      handleNextStep();
+      await handleStep1PrimaryAction();
       return;
     }
 
@@ -553,34 +561,15 @@ export function RegisterCard() {
                   )}
                 </div>
 
-                <div className="flex gap-2">
-                  <input
-                    id="email"
-                    name="email"
-                    type="email"
-                    readOnly
-                    value={form.email}
-                    placeholder="College Email (Auto-filled)"
-                    className="min-w-0 flex-1 cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#7dd3fc] placeholder:text-[#58657a] focus:outline-none"
-                  />
-
-                  {!isEmailVerified && (
-                    <button
-                      type="button"
-                      onClick={handleSendOtp}
-                      disabled={isSendingOtp || !form.email}
-                      className="shrink-0 rounded-lg border border-[#2eb8ff]/40 bg-[#0c1a2e] px-3.5 py-2.5 text-xs font-semibold text-[#7dd3fc] transition hover:border-[#2eb8ff] hover:bg-[#2eb8ff] hover:text-[#03101c] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isSendingOtp ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : otpSent ? (
-                        "Re-send"
-                      ) : (
-                        "Send OTP"
-                      )}
-                    </button>
-                  )}
-                </div>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  readOnly
+                  value={form.email}
+                  placeholder="College Email (Auto-filled)"
+                  className="w-full cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#7dd3fc] placeholder:text-[#58657a] focus:outline-none"
+                />
 
                 {errors.email && (
                   <p className="mt-1 text-[11px] text-rose-400">
@@ -597,7 +586,7 @@ export function RegisterCard() {
                       htmlFor="otp"
                       className="text-xs font-medium text-[#8e9bb0]"
                     >
-                      Email Verification OTP
+                      Enter 6-Digit OTP
                     </label>
                     <button
                       type="button"
@@ -611,34 +600,20 @@ export function RegisterCard() {
                     </button>
                   </div>
 
-                  <div className="flex gap-2">
-                    <input
-                      id="otp"
-                      name="otp"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="6-digit OTP"
-                      value={otp}
-                      onChange={(e) => {
-                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                        setOtpError(null);
-                      }}
-                      className={`${getFieldClassName(Boolean(otpError))} flex-1 font-mono tracking-[0.2em]`}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleVerifyOtp}
-                      disabled={isVerifyingOtp || otp.length !== 6}
-                      className="shrink-0 rounded-lg bg-[#2eb8ff] px-4 py-2.5 text-xs font-bold text-[#03101c] transition hover:bg-[#56c7ff] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isVerifyingOtp ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        "Verify"
-                      )}
-                    </button>
-                  </div>
+                  <input
+                    id="otp"
+                    name="otp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit OTP"
+                    value={otp}
+                    onChange={(e) => {
+                      setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                      setOtpError(null);
+                    }}
+                    className={`${getFieldClassName(Boolean(otpError))} font-mono tracking-[0.2em]`}
+                  />
                 </div>
               )}
 
@@ -651,11 +626,36 @@ export function RegisterCard() {
 
               <button
                 type="button"
-                onClick={handleNextStep}
-                className="group mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:-translate-y-0.5 hover:bg-[#56c7ff]"
+                onClick={handleStep1PrimaryAction}
+                disabled={isSendingOtp || isVerifyingOtp}
+                className="group mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:-translate-y-0.5 hover:bg-[#56c7ff] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Continue to Step 2
-                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                {isSendingOtp ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Sending OTP...
+                  </>
+                ) : isVerifyingOtp ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Verifying OTP...
+                  </>
+                ) : !otpSent && !isEmailVerified ? (
+                  <>
+                    Send Verification OTP
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </>
+                ) : !isEmailVerified ? (
+                  <>
+                    Verify OTP &amp; Continue
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </>
+                ) : (
+                  <>
+                    Continue to Step 2
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </>
+                )}
               </button>
             </div>
           ) : (
