@@ -244,7 +244,8 @@ workers should use a shared cache for consistent rate limits.
 
 ## Browser integration notes
 
-CORS is not configured by this backend. `DJANGO_ALLOWED_HOSTS` is not a CORS
-allow-list. For cross-origin browser use, the exact frontend origins must be
-approved and configured separately. No CORS package or policy is configured
-by this implementation.
+CORS is configured through the `CORS_ALLOWED_ORIGINS` environment variable.
+Its default allowlist contains only `https://nimbus-30.vercel.app`; configure
+additional exact origins only when needed, such as a local development
+frontend. Origins include scheme and host, but no path. `DJANGO_ALLOWED_HOSTS`
+is a separate host-header/security setting and is not a CORS allow-list.
