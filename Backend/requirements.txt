@@ -3,3 +3,4 @@ djangorestframework
 django-environ
 django-cors-headers
 psycopg[binary]
+gunicorn
