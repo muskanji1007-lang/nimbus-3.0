@@ -1,5 +1,7 @@
 export type YearOfStudy = "1st Year";
 
+export type ResidenceType = "hosteller" | "day_scholar";
+
 export type RegistrationMode = "mock" | "live";
 
 export interface RegistrationPayload {
@@ -9,16 +11,44 @@ export interface RegistrationPayload {
   phone: string;
   branch: string;
   year: YearOfStudy;
-  section: string;
-  teamName?: string;
-  motivation: string;
+  gender: string;
+  residence: ResidenceType | "";
+  verificationSessionId: string;
 }
 
-export interface RegistrationRecord extends RegistrationPayload {
-  passId: string;
+export interface RegistrationRecord {
+  registrationId: string;
   registeredAt: string;
-  status: "CONFIRMED" | "PENDING_VERIFICATION";
-  eventCode: string;
+  status: string;
+  confirmationEmailStatus: string;
+  fullName: string;
+  studentNumber: string;
+  email: string;
+  phone: string;
+  branch: string;
+  year: YearOfStudy;
+  gender: string;
+  residence: ResidenceType;
+}
+
+export interface OtpRequestResponse {
+  success: true;
+  detail: string;
+  verificationSessionId: string;
+  expiresAt: string;
+}
+
+export interface OtpVerifyResponse {
+  success: true;
+  detail: string;
+  verified: boolean;
+  verificationSessionId: string;
+}
+
+export interface OtpErrorResponse {
+  success: false;
+  statusCode: number;
+  message: string;
 }
 
 export interface RegistrationSuccessResponse {
@@ -32,7 +62,10 @@ export interface RegistrationErrorResponse {
   success: false;
   code:
     | "VALIDATION_ERROR"
-    | "DUPLICATE_EMAIL"
+    | "UNVERIFIED_SESSION"
+    | "EXPIRED_SESSION"
+    | "CONFLICT"
+    | "RATE_LIMITED"
     | "NETWORK_ERROR"
     | "SERVER_ERROR"
     | "TIMEOUT";
