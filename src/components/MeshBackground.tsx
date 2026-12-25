@@ -156,9 +156,9 @@ export function MeshBackground() {
     const pointer = { x: -9999, y: -9999, active: false };
 
     const initSeeds = () => {
-      const spacing = 115;
-      const cols = Math.max(6, Math.ceil(width / spacing) + 2);
-      const rows = Math.max(5, Math.ceil(height / spacing) + 2);
+      const spacing = 72;
+      const cols = Math.max(8, Math.ceil(width / spacing) + 2);
+      const rows = Math.max(6, Math.ceil(height / spacing) + 2);
       const cellW = width / (cols - 2);
       const cellH = height / (rows - 2);
 
