@@ -46,12 +46,12 @@ class OTPAPIView(APIView):
 class RequestOTPView(OTPAPIView):
     throttle_scope = "otp_request"
 
-    def post(self, request, event_id):
+    def post(self, request):
         serializer = RequestOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         try:
-            challenge = request_otp(event_id, serializer.validated_data["email"])
+            challenge = request_otp(serializer.validated_data["email"])
         except OTPServiceError as error:
             return self.service_error_response(error)
         except EmailDeliveryError:
@@ -60,7 +60,7 @@ class RequestOTPView(OTPAPIView):
         return Response(
             {
                 "detail": (
-                    "If the address can receive email for this event, "
+                    "If the address can receive email, "
                     "a verification code has been sent."
                 ),
                 "verification_session_id": str(challenge.session_id),
@@ -126,15 +126,12 @@ class CreateRegistrationView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "registration_create"
 
-    def post(self, request, event_id):
+    def post(self, request):
         serializer = RegistrationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         try:
-            registration = create_registration(
-                event_id,
-                serializer.validated_data,
-            )
+            registration = create_registration(serializer.validated_data)
         except RegistrationServiceError as error:
             return Response(
                 {"detail": error.detail},

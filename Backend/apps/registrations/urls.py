@@ -9,12 +9,12 @@ from .views import (
 
 urlpatterns = [
     path(
-        "events/<int:event_id>/registrations/",
+        "registrations/",
         CreateRegistrationView.as_view(),
         name="registration-create",
     ),
     path(
-        "events/<int:event_id>/email-verifications/",
+        "email-verifications/",
         RequestOTPView.as_view(),
         name="email-verification-request",
     ),

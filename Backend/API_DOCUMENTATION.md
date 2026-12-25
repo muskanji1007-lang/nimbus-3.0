@@ -1,55 +1,50 @@
-# NIMBUS Backend API Documentation
+# NIMBUS 3.0 Registration API
 
-This document describes the API currently implemented in the Django backend.
-It is based on the URL configuration, views, serializers, validators, models,
-services, settings, and tests. It does not describe planned payment or email
-features as if they were available.
-
-> **Note:** The OTP section in the existing `README.md` is out of date: it says
-> the AKGEC email domain is not configured and shows an `example.edu` address.
-> The current backend validates the exact `akgec.ac.in` domain, as described
-> here.
+This document describes the Django API currently implemented by the backend.
+Event presentation information is served by the frontend; API requests do not
+use event IDs.
 
 ## Base URL and request format
 
-When started locally from `Backend/` with `python manage.py runserver`, Django
-uses:
+When started locally from `Backend/` with `python manage.py runserver`, the
+base URL is `http://127.0.0.1:8000`. All endpoints below use the `/api/` prefix,
+require a trailing slash, and accept JSON with
+`Content-Type: application/json`.
 
-```text
-http://127.0.0.1:8000
-```
+All four endpoints are public (`AllowAny`) and protected by DRF scoped
+throttling. No API token is required.
 
-All API paths begin with `/api/`. Send JSON with
-`Content-Type: application/json`; successful API responses and API errors are
-JSON. Paths shown below include the required trailing slash.
-
-The four API endpoints are public (`AllowAny`) and do not require an API token.
-They are still subject to Django REST Framework scoped throttling.
-
-## Endpoints
-
-| Method | Complete local URL pattern | Purpose |
+| Method | Path | Purpose |
 |---|---|---|
-| `POST` | `http://127.0.0.1:8000/api/events/{event_id}/email-verifications/` | Request an email OTP for an event |
-| `POST` | `http://127.0.0.1:8000/api/email-verifications/resend/` | Resend an OTP for an existing verification session |
-| `POST` | `http://127.0.0.1:8000/api/email-verifications/verify/` | Verify an OTP |
-| `POST` | `http://127.0.0.1:8000/api/events/{event_id}/registrations/` | Create an individual registration using a verified session |
+| `POST` | `/api/email-verifications/` | Request an OTP |
+| `POST` | `/api/email-verifications/resend/` | Resend an OTP for a session |
+| `POST` | `/api/email-verifications/verify/` | Verify an OTP |
+| `POST` | `/api/registrations/` | Create a registration using a verified session |
 
-`event_id` is the integer primary key of an existing internal `Event` record.
-There is no public event-list or event-detail API, and no API for serving event
-presentation details. The frontend needs to obtain the correct event ID
-separately; how that ID will be provided to the frontend is not defined by the
-current API.
+## Registration availability
 
-The Django Admin UI is available at `/admin/` for authorized administrators.
-It is not a frontend JSON API.
+Registration is permitted only when the singleton **Registration availability**
+record exists, its manual switch is enabled, both dates are configured and
+valid, and the current time is inclusively between `opens_at` and `closes_at`.
+The closing time must be later than the opening time. The Admin form uses
+Django's configured timezone.
+
+The setting is created disabled, with no dates. Missing or invalid settings
+fail closed. OTP requests, resends, and registration submissions return
+`409 Conflict` while registration is unavailable. Availability is enforced
+server-side, not just by the frontend.
+
+Authorized administrators manage the single record at
+`/admin/registrations/registrationavailability/`. Set both dates, save, then
+enable the manual switch to open registration. Disable the switch to close it.
+The record cannot be deleted through Admin.
 
 ## 1. Request an OTP
 
 **Request**
 
 ```http
-POST /api/events/{event_id}/email-verifications/
+POST /api/email-verifications/
 Content-Type: application/json
 ```
 
@@ -59,30 +54,24 @@ Content-Type: application/json
 }
 ```
 
-| Field | Type | Required | Validation |
-|---|---|---:|---|
-| `email` | string | Yes | Valid email address, at most 254 characters; normalized by trimming outer whitespace and lowercasing; domain must be exactly `akgec.ac.in` |
-
-Only addresses at `@akgec.ac.in` are accepted. Addresses from Gmail, other
-domains, or lookalike domains such as `akgec.ac.in.example.com` are rejected.
-No additional email or student-number format is enforced here.
-
-The event must exist and be open for registration. If configured, the current
-time must be at or after `registration_start` and at or before
-`registration_end`.
+`email` is required, must be a valid email address of at most 254 characters,
+is trimmed and lowercased, and must have the exact domain `akgec.ac.in`.
+Lookalike domains and other email domains are rejected.
 
 **Success — `202 Accepted`**
 
 ```json
 {
-  "detail": "If the address can receive email for this event, a verification code has been sent.",
+  "detail": "If the address can receive email, a verification code has been sent.",
   "verification_session_id": "<uuid>",
   "expires_at": "<ISO-8601 datetime>"
 }
 ```
 
-The OTP is sent by email and is not included in the API response. The session
-ID is required for resend, verification, and registration.
+The OTP is emailed and is never included in an API response. The session UUID
+is required for resend, verification, and registration. A new request for the
+same normalized email is subject to the cooldown and invalidates prior
+unverified, unconsumed challenges for that address.
 
 ## 2. Resend an OTP
 
@@ -99,15 +88,10 @@ Content-Type: application/json
 }
 ```
 
-| Field | Type | Required | Validation |
-|---|---|---:|---|
-| `verification_session_id` | UUID string | Yes | Must identify an existing verification session |
-
-Resending replaces the previous OTP, retains the same session ID, and extends
-the session expiry. A resend is rejected if the session is verified,
-consumed, expired, has reached the OTP attempt limit, or has not passed the
-resend cooldown. The associated event must still be open and within its
-configured registration window.
+The previous OTP is replaced, the session ID is retained, and the expiry is
+extended. A resend is rejected if registration is unavailable, the session is
+verified, consumed, expired, at the attempt limit, or still within the resend
+cooldown. There is no separate per-session resend-count maximum.
 
 **Success — `200 OK`**
 
@@ -118,9 +102,6 @@ configured registration window.
   "expires_at": "<updated-ISO-8601-datetime>"
 }
 ```
-
-There is no separate configured per-session resend-count maximum. The resend
-cooldown and API throttle still apply.
 
 ## 3. Verify an OTP
 
@@ -138,10 +119,8 @@ Content-Type: application/json
 }
 ```
 
-| Field | Type | Required | Validation |
-|---|---|---:|---|
-| `verification_session_id` | UUID string | Yes | Must identify an existing verification session |
-| `otp` | string | Yes | Exactly six ASCII digits; whitespace is not trimmed |
+The session ID must be a UUID. `otp` must contain exactly six ASCII digits;
+whitespace is not trimmed.
 
 **Success — `200 OK`**
 
@@ -153,16 +132,15 @@ Content-Type: application/json
 }
 ```
 
-The OTP is checked against its stored hash and is not returned by the API.
-Incorrect codes increment the attempt counter. A verification session cannot
-be verified again after it has been verified or consumed.
+OTP hashes, not plaintext OTPs, are stored. Incorrect attempts increment a
+server-side counter. A verified or consumed session cannot be verified again.
 
-## 4. Create a registration
+## 4. Submit a registration
 
 **Request**
 
 ```http
-POST /api/events/{event_id}/registrations/
+POST /api/registrations/
 Content-Type: application/json
 ```
 
@@ -179,24 +157,23 @@ Content-Type: application/json
 }
 ```
 
-All listed fields are required. The backend validates them as follows:
+All fields are required:
 
-| Field | Type | Required | Validation |
-|---|---|---:|---|
-| `full_name` | string | Yes | At most 150 characters |
-| `student_number` | string | Yes | At most 50 characters; no specific format or prefix is enforced |
-| `college_email` | string | Yes | Valid email address, at most 254 characters; normalized by trimming outer whitespace and lowercasing; domain must be exactly `akgec.ac.in` |
-| `phone_number` | string | Yes | At most 20 characters; no additional phone-number format is enforced |
-| `branch` | string | Yes | At most 100 characters; no fixed list of branches is enforced |
-| `gender` | string | Yes | At most 50 characters; no fixed list of values is enforced |
-| `residence` | string | Yes | Must be exactly `hosteller` or `day_scholar` |
-| `verification_session_id` | UUID string | Yes | Must identify a verified, unexpired session belonging to this event and the normalized `college_email`; cannot have been consumed |
+| Field | Validation |
+|---|---|
+| `full_name` | String, at most 150 characters |
+| `student_number` | String, at most 50 characters; no additional format is imposed |
+| `college_email` | Valid email, at most 254 characters; trimmed, lowercased, exact `akgec.ac.in` domain |
+| `phone_number` | String, at most 20 characters; no additional format is imposed |
+| `branch` | String, at most 100 characters |
+| `gender` | String, at most 50 characters |
+| `residence` | Exactly `hosteller` or `day_scholar` |
+| `verification_session_id` | UUID for a verified, unexpired, unconsumed session whose normalized email matches `college_email` |
 
-The event must exist and be open for registration, including any configured
-registration window. A successful request creates the registration with
-`awaiting_payment` status and consumes the verification session atomically.
-Duplicate email addresses (case-insensitive) and duplicate student numbers
-are prevented per event.
+The backend rechecks registration availability and the email/session binding.
+The registration is created as `awaiting_payment`, and the session is
+consumed atomically with registration creation. Email (case-insensitive) and
+student number (exact comparison) are each globally unique.
 
 **Success — `201 Created`**
 
@@ -210,177 +187,64 @@ are prevented per event.
 }
 ```
 
-This response does not include the participant's submitted details or event
-presentation information. There is currently no endpoint to retrieve or
-update a registration by its registration ID.
+## Errors
 
-## Registration statuses
+Serializer validation errors use HTTP `400` and a field-to-list JSON shape.
+Service errors use `{"detail": "..."}`.
 
-The registration model defines these status values:
-
-| Value | Meaning in the current backend |
+| Status | Meaning |
 |---|---|
-| `awaiting_payment` | The registration was created after successful OTP verification. This is the status assigned by the registration API. |
-| `confirmed` | A model choice exists, but there is no payment verification mechanism. The registration API does not set this status, and the Admin status field is read-only. Do not treat this value alone as payment evidence. |
-| `cancelled` | A model choice exists; there is no public API endpoint to set or change it. |
-| `pending` | A legacy model choice retained for compatibility. New registrations are not created with this value. |
+| `200` | OTP resend or verification succeeded |
+| `202` | OTP request accepted and email sent |
+| `201` | Registration created |
+| `400` | Invalid or missing fields, invalid AKGEC email, or incorrect OTP below the attempt limit |
+| `403` | Registration session is missing, unverified, or does not match the normalized email |
+| `404` | Verification session does not exist for resend or verify |
+| `409` | Registration unavailable, session already verified/consumed, or duplicate email/student number |
+| `410` | OTP or verified session expired |
+| `429` | Endpoint throttle, resend cooldown, or OTP attempt limit |
+| `503` | Verification email could not be sent |
 
-`confirmation_email_status` is a separate field. New registrations return
-`pending`. Values in the model are `pending`, `sent`, and `failed`, but
-confirmation email delivery and Admin retries are currently disabled until a
-trusted payment-verification mechanism is implemented. No payment-processing
-or payment-verification endpoint is available.
+Malformed UUIDs and OTPs return serializer validation errors (`400`). Expired
+and consumed sessions are not reusable.
 
-## Error responses
+## Expiry, attempts, and throttling
 
-Serializer validation errors use HTTP `400 Bad Request` and a field-to-list
-format. For example:
+| Setting | Default |
+|---|---:|
+| `OTP_EXPIRY_SECONDS` | `300` seconds |
+| `OTP_RESEND_COOLDOWN_SECONDS` | `60` seconds |
+| `OTP_MAX_ATTEMPTS` | `5` incorrect attempts |
+| `OTP_REQUEST_RATE` | `5/hour` |
+| `OTP_RESEND_RATE` | `5/hour` |
+| `OTP_VERIFY_RATE` | `10/hour` |
+| `REGISTRATION_CREATE_RATE` | `5/hour` |
 
-```json
-{
-  "college_email": [
-    "Only @akgec.ac.in student email addresses are accepted."
-  ]
-}
-```
+The singleton availability row is transaction-locked while OTP requests,
+resends, and registrations check the gate. This also serializes OTP requests
+so simultaneous requests for the same email cannot bypass the cooldown.
+DRF throttling uses Django's configured cache; deployments with multiple
+workers should use a shared cache for consistent rate limits.
 
-Service errors use a `detail` string, for example:
+## Data and payment safeguards
 
-```json
-{
-  "detail": "Event not found."
-}
-```
-
-The following status codes are used by the current endpoints:
-
-| HTTP status | When it occurs |
-|---|---|
-| `200 OK` | OTP resend or successful OTP verification |
-| `202 Accepted` | OTP request accepted and email sent |
-| `201 Created` | Registration created |
-| `400 Bad Request` | Invalid/missing request fields, invalid email, or incorrect OTP before the attempt limit is reached |
-| `403 Forbidden` | Registration session is missing, unverified, or does not match the event and normalized email |
-| `404 Not Found` | Event does not exist, or a session does not exist for the resend/verify endpoints. For registration, a missing or mismatched session returns `403`. |
-| `409 Conflict` | Registration/event is not open; session is already verified or consumed; or a duplicate registration exists |
-| `410 Gone` | OTP or verified session has expired |
-| `429 Too Many Requests` | Endpoint throttle, resend cooldown, or OTP attempt limit |
-| `503 Service Unavailable` | Verification email could not be sent |
-
-Some conditions share a status code. The response's `detail` message identifies
-the specific service error. A malformed UUID or OTP also produces a `400`
-field-validation response.
-
-## OTP lifetime, attempts, and rate limits
-
-Defaults from the current settings are:
-
-| Setting | Default | Effect |
-|---|---:|---|
-| `OTP_EXPIRY_SECONDS` | `300` seconds | OTP/session lifetime |
-| `OTP_RESEND_COOLDOWN_SECONDS` | `60` seconds | Minimum interval before another OTP request/resend for the same challenge |
-| `OTP_MAX_ATTEMPTS` | `5` | Maximum incorrect verification attempts; reaching the limit blocks further verification and resend for that session |
-| `OTP_REQUEST_RATE` | `5/hour` | Request-OTP endpoint throttle |
-| `OTP_RESEND_RATE` | `5/hour` | Resend endpoint throttle |
-| `OTP_VERIFY_RATE` | `10/hour` | Verify endpoint throttle |
-| `REGISTRATION_CREATE_RATE` | `5/hour` | Registration endpoint throttle |
-
-These values can be overridden through environment configuration. A new OTP
-request for the same event and normalized email is subject to the cooldown and
-expires previous unverified, unconsumed challenges for that event/email.
-
-## Frontend integration workflow
-
-1. Obtain the event's integer `event_id` from the team or deployment
-   configuration; there is no event lookup endpoint.
-2. Collect the registration details and the student's `@akgec.ac.in` email.
-3. Request an OTP using `POST /api/events/{event_id}/email-verifications/`.
-4. Store the returned `verification_session_id` for this flow and show the
-   OTP input. Do not expect the OTP in the API response.
-5. If needed, resend using `POST /api/email-verifications/resend/` and the
-   same session ID.
-6. Verify the code using `POST /api/email-verifications/verify/`.
-7. After a successful response with `"verified": true`, submit the required
-   registration fields plus that same `verification_session_id` to
-   `POST /api/events/{event_id}/registrations/`. The `college_email` must
-   normalize to the same email used for the OTP request.
-8. On `201 Created`, display the returned registration ID and
-   `awaiting_payment` status. Do not display the registration as confirmed.
-
-Example browser calls:
-
-```javascript
-const API_BASE_URL = "http://127.0.0.1:8000/api";
-
-async function postJson(path, body) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw { status: response.status, data };
-  }
-  return data;
-}
-
-const otpRequest = await postJson(
-  `/events/${eventId}/email-verifications/`,
-  { email }
-);
-const sessionId = otpRequest.verification_session_id;
-
-await postJson("/email-verifications/verify/", {
-  verification_session_id: sessionId,
-  otp: enteredOtp,
-});
-
-const registration = await postJson(
-  `/events/${eventId}/registrations/`,
-  {
-    full_name: fullName,
-    student_number: studentNumber,
-    college_email: email,
-    phone_number: phoneNumber,
-    branch,
-    gender,
-    residence,
-    verification_session_id: sessionId,
-  }
-);
-```
-
-Handle non-2xx responses using the returned status code and JSON body. For
-validation errors, show the messages associated with each field. For
-`429`, allow the user to wait before retrying; for `503`, explain that the
-verification email could not be sent and allow a later retry.
-
-## CORS and frontend origin
-
-CORS is not currently configured in this backend: the installed apps and
-middleware do not include CORS support, and there is no CORS-origin setting.
-`DJANGO_ALLOWED_HOSTS` is a host-header/security setting, not a CORS
-allow-list. A browser frontend served from a different origin may therefore
-be blocked by the browser even when the API server is reachable.
-
-The frontend's deployed origin has not been provided or verified. Before
-cross-origin browser integration/deployment, CCC must provide the exact
-frontend origin(s) and the backend must be configured to allow them. Do not
-put the frontend origin in `DJANGO_ALLOWED_HOSTS` as a substitute for CORS.
-For local development, use a same-origin setup or a frontend development
-proxy if the frontend tooling supports one; no such proxy is configured by
-this backend.
-
-## Not implemented
-
-- Payment creation, processing, payment status retrieval, and payment
-  verification.
-- Registration confirmation after payment.
-- Final registration confirmation email delivery. Both direct delivery and
-  the Admin retry action are intentionally blocked until trusted payment
+- `RegistrationAvailability` is a single Admin-managed row. Its database
+  constraints enforce the singleton and valid configured windows.
+- `Registration` stores participant fields, a UUID, status, timestamp, and
+  confirmation-email tracking fields. Database constraints enforce global
+  case-insensitive email uniqueness and exact student-number uniqueness.
+- `EmailVerificationChallenge` stores normalized email, a hashed OTP, unique
+  session UUID, expiry, attempt/resend counters, and verification/consumption
+  state. Admin does not display the OTP hash.
+- New registrations remain `awaiting_payment`. `confirmed` remains a legacy
+  model choice; the API does not set it, and Admin status is read-only.
+- Payment processing and verification are not implemented. Confirmation email
+  delivery and the Admin retry action remain disabled until trusted payment
   verification exists.
-- Public event list/detail endpoints or endpoints for event presentation
-  details.
-- Registration read, update, or cancellation endpoints.
+
+## Browser integration notes
+
+CORS is not configured by this backend. `DJANGO_ALLOWED_HOSTS` is not a CORS
+allow-list. For cross-origin browser use, the exact frontend origins must be
+approved and configured separately. No CORS package or policy is configured
+by this implementation.

@@ -1,7 +1,9 @@
-# CCC Event Registration Backend
+# NIMBUS 3.0 Registration Backend
 
-Django REST Framework backend for configurable CCC events and individual
-registrations, including email verification and individual registration APIs.
+Django REST Framework backend for the single NIMBUS 3.0 registration flow.
+Event presentation content is maintained by the frontend; the backend
+validates AKGEC email addresses, verifies email OTPs, controls registration
+availability, and records registrations.
 
 ## Requirements and local setup
 
@@ -18,165 +20,96 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Set `DJANGO_SECRET_KEY` and `DATABASE_URL` in `.env`. Generate a local secret:
+Set `DJANGO_SECRET_KEY` and `DATABASE_URL` in `.env`. For PostgreSQL, use a
+PostgreSQL URL and URL-encode special characters in the username or password.
+Do not commit `.env` or production credentials.
+
+Apply the migrations to the intended local PostgreSQL database, then run the
+checks and tests:
 
 ```powershell
-python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
-```
-
-Create the PostgreSQL database before running migrations. URL-encode special
-characters in the database username or password. Check database connectivity
-before applying migrations:
-
-```powershell
-python manage.py check --database default
 python manage.py migrate
+python manage.py check
 python manage.py test
 python manage.py createsuperuser
 python manage.py runserver
 ```
 
-SQLite is not configured as a fallback. Do not migrate or run database tests
-until `DATABASE_URL` points to a reachable PostgreSQL database.
+The database configuration has no SQLite fallback. Confirm
+`DATABASE_URL` points to the local development database before running
+migrations or tests. The migration creates the single registration
+availability record disabled, with no opening or closing dates; registration
+remains closed until configured by an administrator.
 
-## Email configuration
+## Registration availability
 
-The default email backend is Django's console backend. OTP emails, including
-their codes, are printed to the development console; API responses and
-application logs do not include OTP values. Tests use Django's in-memory email
-backend and its test outbox.
+In Django Admin, open **Registration availabilities** under the
+registrations app. The one configuration record has:
 
-The console backend is allowed only when `DEBUG=True`. Production startup
-(`DEBUG=False`) rejects the console backend. To use SMTP in production, set
-`EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` and configure
-`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
-`EMAIL_USE_TLS=True` or `EMAIL_USE_SSL=True`, and `DEFAULT_FROM_EMAIL` through
-environment variables. Production startup checks the SMTP host, credentials,
-and transport encryption. SMTP is not required for local development, and no
-sender account or credentials are included here.
+- `is_registration_enabled`: manual on/off switch; default `False`.
+- `opens_at` and `closes_at`: timezone-aware datetimes. Both are required to
+  enable registration, and `closes_at` must be later than `opens_at`.
 
-## OTP API
+Registration is open only when the record exists, the switch is enabled, both
+dates are valid, and the current time is between the dates inclusively.
+Missing or invalid configuration fails closed. OTP requests, resends, and
+registration submissions enforce this in the backend. The Admin record cannot
+be added twice or deleted.
 
-All endpoints accept and return JSON. Email is normalized to lowercase. The
-exact AKGEC email domain has not been configured; add that validation only
-after confirming the official domain.
+## API
 
-### Request a code
+All API paths begin with `/api/`, accept JSON, and are publicly accessible
+without an API token. Scoped request throttles apply.
 
-`POST /api/events/{event_id}/email-verifications/`
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/email-verifications/` | Request an OTP with `{"email": "student@akgec.ac.in"}` |
+| `POST` | `/api/email-verifications/resend/` | Resend using `verification_session_id` |
+| `POST` | `/api/email-verifications/verify/` | Verify using `verification_session_id` and six-digit `otp` |
+| `POST` | `/api/registrations/` | Create a registration using a verified session |
 
-```json
-{ "email": "student@example.edu" }
-```
+The registration payload requires `full_name`, `student_number`,
+`college_email`, `phone_number`, `branch`, `gender`, `residence`, and
+`verification_session_id`. `residence` must be `hosteller` or `day_scholar`.
+Email is trimmed and lowercased and must use the exact `akgec.ac.in` domain.
+The email used at submission must match the verified session.
 
-Returns `202 Accepted` with a verification session ID and expiry. It never
-returns the OTP. Requests are accepted only while the event status and any
-configured registration window are open.
+OTP codes are securely generated, stored as hashes, expire after five
+minutes, and are limited to five incorrect attempts. The resend cooldown is
+60 seconds; resending replaces the prior code. OTPs are never returned by the
+API. Registration creation and session consumption happen atomically.
 
-### Resend a code
+Successful registration returns `201 Created` with a UUID, timestamp,
+`awaiting_payment` status, and pending confirmation-email status. The
+database enforces globally unique email addresses (case-insensitive) and
+student numbers (exact comparison).
 
-`POST /api/email-verifications/resend/`
+See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for complete request and
+response examples, field validation, status codes, and rate-limit defaults.
 
-```json
-{ "verification_session_id": "<uuid>" }
-```
+## Email
 
-Returns `200 OK` with the same session ID and updated expiry. The previous OTP
-is replaced. The session must be active, unexpired, below its attempt limit,
-and past the resend cooldown.
+The development console backend prints OTP emails to the local console. In
+production, the console backend is rejected when `DEBUG=False`; configure a
+production SMTP backend with credentials and TLS/SSL. The OTP is not included
+in API responses or database plaintext.
 
-### Verify a code
+Final registration confirmation emails are intentionally disabled. The
+backend has no payment processor or trusted payment-verification mechanism;
+registration stays `awaiting_payment`, and the Admin retry action does not
+send confirmation email. Do not treat a registration or a `confirmed` model
+choice as payment evidence.
 
-`POST /api/email-verifications/verify/`
+## Database and migrations
 
-```json
-{
-  "verification_session_id": "<uuid>",
-  "otp": "<six-digit-code>"
-}
-```
+- `RegistrationAvailability` is a singleton Admin-managed registration gate.
+- `Registration` stores participant data and registration/payment-safe status,
+  with global duplicate-prevention constraints.
+- `EmailVerificationChallenge` stores a normalized email, hashed OTP,
+  verification session, expiry, counters, and consumption state.
+- The historical `events` app and migration files remain installed so earlier
+  migration dependencies remain resolvable. The Event model and table are no
+  longer part of the runtime schema after the forward migrations are applied.
 
-Returns `200 OK` and `verified: true` on success. Incorrect codes increment
-the server-side attempt counter. Expired, verified, consumed, and locked
-sessions cannot be reused. The registration API validates the event,
-normalized email, and verification session server-side; no client-supplied
-verification flag is trusted.
-
-OTP lifetime, resend cooldown, attempt maximum, and API throttle rates are
-configurable through `OTP_EXPIRY_SECONDS`, `OTP_RESEND_COOLDOWN_SECONDS`,
-`OTP_MAX_ATTEMPTS`, `OTP_REQUEST_RATE`, `OTP_RESEND_RATE`, and
-`OTP_VERIFY_RATE`. Defaults are five minutes, 60 seconds, five attempts, and
-5/hour, 5/hour, and 10/hour respectively.
-
-DRF's scoped throttling uses Django's configured cache. For deployments with
-multiple application workers, configure a shared cache backend so throttles
-are consistent across workers.
-
-### Create a registration
-
-`POST /api/events/{event_id}/registrations/`
-
-```json
-{
-  "full_name": "Student Name",
-  "student_number": "STUDENT_NUMBER",
-  "college_email": "student@example.edu",
-  "phone_number": "PHONE_NUMBER",
-  "branch": "BRANCH",
-  "gender": "GENDER",
-  "residence": "hosteller",
-  "verification_session_id": "<verified-session-uuid>"
-}
-```
-
-`residence` must be `hosteller` or `day_scholar`. A `201 Created` response
-includes the unique registration ID, registration status, timestamp, and
-confirmation email delivery status. The backend validates that the verified
-session belongs to the same event and normalized email and has not expired or
-been consumed. Registration creation and session consumption happen in one
-database transaction.
-
-Example success response:
-
-```json
-{
-  "detail": "Registration created successfully.",
-  "registration_id": "<registration-uuid>",
-  "registered_at": "<timestamp>",
-  "status": "awaiting_payment",
-  "confirmation_email_status": "pending"
-}
-```
-
-Invalid request fields return `400`, a missing event returns `404`, closed
-registration or a duplicate participant returns `409`, and invalid or
-unverified sessions return `403` (expired sessions return `410`).
-
-After that transaction commits, the registration remains
-`awaiting_payment`. Confirmation email delivery is disabled until a trusted
-payment-verification mechanism is implemented; a `confirmed` status alone is
-not proof of payment. Django Admin exposes delivery tracking, but its retry
-action currently reports that delivery is disabled and does not attempt to
-send or alter tracking data.
-
-## Database models
-
-- `Event` stores configurable event information, registration dates, and
-  status. New events default to draft and have no invented event details.
-- `Registration` stores a participant's details and unique registration UUID.
-  Duplicate email (case-insensitive) and student number are prevented per
-  event. Confirmation email status, attempt count, last-attempt time, and
-  sent time are stored with the registration.
-- `EmailVerificationChallenge` stores an event/email pair, a hashed OTP,
-  unique session UUID, expiry, attempt/resend counters, and verification and
-  consumption state. OTP hashes are not shown in Django Admin.
-
-The challenge uses the existing Phase 2 schema. Registration confirmation
-delivery tracking adds fields to the registration model in migration
-`0002_registration_confirmation_email_attempts_and_more`.
-
-## Project layout
-
-- `config/` contains Django settings and project entry points.
-- `apps/events/` contains configurable event data.
-- `apps/registrations/` contains registrations, OTP APIs, and email services.
+Apply migrations only to the intended local database. Do not connect this
+development setup to Neon production when running local migrations or tests.

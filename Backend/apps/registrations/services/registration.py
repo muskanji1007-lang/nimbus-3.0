@@ -2,14 +2,12 @@ from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.events.models import Event
-
 from ..models import Registration
 from ..email_validation import normalize_akgec_email
+from .availability import is_registration_open, lock_registration_availability
 from .verification import (
     OTPServiceError,
     get_verified_email_challenge,
-    is_registration_open,
 )
 
 
@@ -21,22 +19,18 @@ class RegistrationServiceError(Exception):
 
 
 REGISTRATION_UNIQUE_CONSTRAINTS = {
-    "uniq_reg_event_email_ci",
-    "uniq_reg_event_student_no",
+    "uniq_registration_email_ci",
+    "uniq_registration_student_number",
 }
 
 
 @transaction.atomic
-def create_registration(event_id, validated_data):
-    try:
-        event = Event.objects.select_for_update().get(pk=event_id)
-    except Event.DoesNotExist as exc:
-        raise RegistrationServiceError("Event not found.", 404) from exc
-
+def create_registration(validated_data):
+    availability = lock_registration_availability()
     now = timezone.now()
-    if not is_registration_open(event, now):
+    if not is_registration_open(availability, now):
         raise RegistrationServiceError(
-            "Registration is not open for this event.",
+            "Registration is not open.",
             409,
         )
 
@@ -54,7 +48,6 @@ def create_registration(event_id, validated_data):
 
     try:
         challenge = get_verified_email_challenge(
-            event.pk,
             registration_data["college_email"],
             session_id,
             for_update=True,
@@ -65,7 +58,6 @@ def create_registration(event_id, validated_data):
     try:
         with transaction.atomic():
             registration = Registration.objects.create(
-                event=event,
                 status=Registration.Status.AWAITING_PAYMENT,
                 **registration_data,
             )
@@ -76,7 +68,7 @@ def create_registration(event_id, validated_data):
         if constraint_name not in REGISTRATION_UNIQUE_CONSTRAINTS:
             raise
         raise RegistrationServiceError(
-            "A registration already exists for this event and participant.",
+            "A registration already exists for this participant.",
             409,
         ) from exc
 

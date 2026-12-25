@@ -6,10 +6,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.events.models import Event
-
 from ..email_validation import normalize_akgec_email
 from ..models import EmailVerificationChallenge
+from .availability import is_registration_open, lock_registration_availability
 from .email import send_verification_email
 
 
@@ -28,24 +27,12 @@ def normalize_email(email):
     return email.strip().lower()
 
 
-def is_registration_open(event, now):
-    return (
-        event.registration_status == Event.RegistrationStatus.OPEN
-        and (event.registration_start is None or now >= event.registration_start)
-        and (event.registration_end is None or now <= event.registration_end)
-    )
-
-
 @transaction.atomic
-def request_otp(event_id, email):
-    try:
-        event = Event.objects.select_for_update().get(pk=event_id)
-    except Event.DoesNotExist as exc:
-        raise OTPServiceError("Event not found.", 404) from exc
-
+def request_otp(email):
+    availability = lock_registration_availability()
     now = timezone.now()
-    if not is_registration_open(event, now):
-        raise OTPServiceError("Registration is not open for this event.", 409)
+    if not is_registration_open(availability, now):
+        raise OTPServiceError("Registration is not open.", 409)
 
     try:
         email = normalize_akgec_email(email)
@@ -60,7 +47,6 @@ def request_otp(event_id, email):
     recent_challenge = (
         EmailVerificationChallenge.objects.select_for_update()
         .filter(
-            event=event,
             email=email,
             is_consumed=False,
             last_sent_at__gt=cooldown_start,
@@ -75,7 +61,6 @@ def request_otp(event_id, email):
         )
 
     EmailVerificationChallenge.objects.filter(
-        event=event,
         email=email,
         is_verified=False,
         is_consumed=False,
@@ -83,7 +68,6 @@ def request_otp(event_id, email):
 
     otp = generate_otp()
     challenge = EmailVerificationChallenge(
-        event=event,
         email=email,
         expires_at=now + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
         last_sent_at=now,
@@ -97,20 +81,20 @@ def request_otp(event_id, email):
 @transaction.atomic
 def resend_otp(session_id):
     try:
-        current = EmailVerificationChallenge.objects.only(
-            "id", "event_id"
-        ).get(session_id=session_id)
+        current = EmailVerificationChallenge.objects.only("id").get(
+            session_id=session_id
+        )
     except EmailVerificationChallenge.DoesNotExist as exc:
         raise OTPServiceError("Verification session not found.", 404) from exc
 
-    event = Event.objects.select_for_update().get(pk=current.event_id)
+    availability = lock_registration_availability()
     challenge = EmailVerificationChallenge.objects.select_for_update().get(
         pk=current.pk
     )
 
     now = timezone.now()
-    if not is_registration_open(event, now):
-        raise OTPServiceError("Registration is not open for this event.", 409)
+    if not is_registration_open(availability, now):
+        raise OTPServiceError("Registration is not open.", 409)
     if challenge.is_consumed or challenge.is_verified:
         raise OTPServiceError("This verification session can no longer be used.", 409)
     if challenge.expires_at <= now:
@@ -188,7 +172,6 @@ def verify_otp(session_id, otp):
 
 
 def get_verified_email_challenge(
-    event_id,
     email,
     session_id,
     *,
@@ -203,7 +186,6 @@ def get_verified_email_challenge(
         ) from exc
 
     challenges = EmailVerificationChallenge.objects.filter(
-        event_id=event_id,
         email=normalized_email,
         session_id=session_id,
     )

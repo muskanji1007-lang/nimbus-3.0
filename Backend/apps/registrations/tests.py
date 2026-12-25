@@ -14,27 +14,30 @@ from django.core import mail
 from django.core.cache import cache
 from django.db import close_old_connections
 from django.db import IntegrityError, transaction
-from django.db.models.deletion import ProtectedError
 from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone as django_timezone
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from config.email import (
     CONSOLE_EMAIL_BACKEND,
     SMTP_EMAIL_BACKEND,
     validate_email_backend_configuration,
 )
 
-from .admin import RegistrationAdmin
+from .admin import RegistrationAdmin, RegistrationAvailabilityAdmin
 from .email_validation import normalize_akgec_email
-from .models import EmailVerificationChallenge, Registration
+from .models import (
+    EmailVerificationChallenge,
+    Registration,
+    RegistrationAvailability,
+)
 from .serializers import RegistrationCreateSerializer
 from .services.confirmation_email import (
     PaymentVerificationUnavailable,
     deliver_confirmation_email,
     send_confirmation_email,
 )
+from .services.availability import is_registration_open
 from .services.verification import (
     OTPServiceError,
     generate_otp,
@@ -42,13 +45,19 @@ from .services.verification import (
 )
 
 
-class RegistrationModelTests(TestCase):
-    def setUp(self):
-        self.event = Event.objects.create(name="Test event")
+def enable_registration():
+    now = django_timezone.now()
+    availability, _ = RegistrationAvailability.objects.get_or_create(pk=1)
+    availability.is_registration_enabled = True
+    availability.opens_at = now - timedelta(hours=1)
+    availability.closes_at = now + timedelta(hours=1)
+    availability.save()
+    return availability
 
+
+class RegistrationModelTests(TestCase):
     def create_registration(self, **overrides):
         details = {
-            "event": self.event,
             "full_name": "Test Participant",
             "student_number": "AKG123",
             "college_email": "participant@akgec.ac.in",
@@ -68,9 +77,8 @@ class RegistrationModelTests(TestCase):
         self.assertEqual(registration.college_email, "participant@akgec.ac.in")
         self.assertIsNotNone(registration.registration_id)
         self.assertEqual(registration.status, Registration.Status.AWAITING_PAYMENT)
-        self.assertEqual(registration.event, self.event)
 
-    def test_email_is_unique_per_event_case_insensitively(self):
+    def test_email_is_globally_unique_case_insensitively(self):
         self.create_registration()
 
         with self.assertRaises(IntegrityError):
@@ -80,24 +88,22 @@ class RegistrationModelTests(TestCase):
                     college_email="PARTICIPANT@AKGEC.AC.IN",
                 )
 
-    def test_student_number_is_unique_per_event(self):
+    def test_student_number_is_globally_unique(self):
         self.create_registration()
 
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 self.create_registration(college_email="another@akgec.ac.in")
 
-    def test_same_email_can_register_for_a_different_event(self):
+    def test_student_number_uniqueness_preserves_case_sensitive_comparison(self):
         self.create_registration()
-        another_event = Event.objects.create(name="Another event")
 
-        second_registration = self.create_registration(
-            event=another_event,
-            student_number="AKG123",
+        lower_case_registration = self.create_registration(
+            student_number="akg123",
+            college_email="another@akgec.ac.in",
         )
 
-        self.assertEqual(second_registration.event, another_event)
-
+        self.assertEqual(lower_case_registration.student_number, "akg123")
 
 class AKGECEmailValidationTests(TestCase):
     def test_valid_akgec_email_is_normalized(self):
@@ -135,12 +141,8 @@ class AKGECEmailValidationTests(TestCase):
 
 
 class EmailVerificationChallengeModelTests(TestCase):
-    def setUp(self):
-        self.event = Event.objects.create(name="Test event")
-
     def create_challenge(self, **overrides):
         details = {
-            "event": self.event,
             "email": "participant@akgec.ac.in",
             "otp_hash": make_password("test otp"),
             "expires_at": datetime(2027, 1, 1, tzinfo=timezone.utc),
@@ -150,7 +152,6 @@ class EmailVerificationChallengeModelTests(TestCase):
 
     def test_otp_is_stored_as_a_hash_and_can_be_checked(self):
         challenge = EmailVerificationChallenge(
-            event=self.event,
             email="participant@akgec.ac.in",
             expires_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
         )
@@ -163,7 +164,6 @@ class EmailVerificationChallengeModelTests(TestCase):
 
     def test_plain_text_otp_cannot_be_saved_as_a_hash(self):
         challenge = EmailVerificationChallenge(
-            event=self.event,
             email="participant@akgec.ac.in",
             otp_hash="123456",
             expires_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
@@ -182,11 +182,73 @@ class EmailVerificationChallengeModelTests(TestCase):
             with transaction.atomic():
                 self.create_challenge(session_id=challenge.session_id)
 
-    def test_challenge_protects_its_event_from_deletion(self):
-        self.create_challenge()
+class RegistrationAvailabilityTests(TestCase):
+    def setUp(self):
+        self.availability, _ = RegistrationAvailability.objects.get_or_create(
+            pk=1,
+        )
 
-        with self.assertRaises(ProtectedError):
-            self.event.delete()
+    def test_availability_defaults_to_closed(self):
+        self.assertFalse(self.availability.is_registration_enabled)
+        self.assertIsNone(self.availability.opens_at)
+        self.assertIsNone(self.availability.closes_at)
+
+    def test_enabled_availability_requires_both_dates(self):
+        self.availability.is_registration_enabled = True
+
+        with self.assertRaises(ValidationError):
+            self.availability.full_clean()
+
+    def test_closing_date_must_follow_opening_date(self):
+        now = django_timezone.now()
+        self.availability.opens_at = now
+        self.availability.closes_at = now
+
+        with self.assertRaises(ValidationError):
+            self.availability.full_clean()
+
+    def test_availability_is_inclusive_and_invalid_configuration_fails_closed(self):
+        now = django_timezone.now()
+        self.availability.is_registration_enabled = True
+        self.availability.opens_at = now
+        self.availability.closes_at = now + timedelta(minutes=1)
+
+        self.assertTrue(is_registration_open(self.availability, now))
+        self.assertFalse(
+            is_registration_open(
+                self.availability,
+                self.availability.opens_at - timedelta(seconds=1),
+            )
+        )
+        self.assertTrue(
+            is_registration_open(
+                self.availability,
+                self.availability.closes_at,
+            )
+        )
+        self.assertFalse(
+            is_registration_open(
+                self.availability,
+                self.availability.closes_at + timedelta(seconds=1),
+            )
+        )
+
+        self.availability.closes_at = self.availability.opens_at
+        self.assertFalse(is_registration_open(self.availability, now))
+
+    def test_admin_manages_one_configuration_without_delete(self):
+        admin_instance = RegistrationAvailabilityAdmin(
+            RegistrationAvailability,
+            AdminSite(),
+        )
+        request = RequestFactory().get("/admin/")
+
+        self.assertFalse(admin_instance.has_add_permission(request))
+        self.assertFalse(admin_instance.has_delete_permission(request))
+        self.assertEqual(
+            set(admin_instance.get_fields(request)),
+            {"is_registration_enabled", "opens_at", "closes_at"},
+        )
 
 
 class EmailBackendConfigurationTests(TestCase):
@@ -264,13 +326,8 @@ class EmailVerificationAPITests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.event = Event.objects.create(
-            name="Test event",
-            registration_status=Event.RegistrationStatus.OPEN,
-        )
-        self.request_url = (
-            f"/api/events/{self.event.pk}/email-verifications/"
-        )
+        enable_registration()
+        self.request_url = "/api/email-verifications/"
 
     def request_challenge(self, email="participant@akgec.ac.in"):
         response = self.client.post(
@@ -469,14 +526,17 @@ class EmailVerificationAPITests(TestCase):
         self.assertEqual(verify_response.status_code, 409)
         self.assertEqual(resend_response.status_code, 409)
 
-    def test_unknown_event_is_rejected(self):
+    def test_missing_availability_configuration_fails_closed(self):
+        RegistrationAvailability.objects.filter(pk=1).delete()
+
         response = self.client.post(
-            "/api/events/999999/email-verifications/",
+            self.request_url,
             {"email": "participant@akgec.ac.in"},
             format="json",
         )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_otp_request_rejects_non_akgec_domains(self):
         for email in (
@@ -494,9 +554,42 @@ class EmailVerificationAPITests(TestCase):
 
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_closed_registration_rejects_otp_requests(self):
-        self.event.registration_status = Event.RegistrationStatus.CLOSED
-        self.event.save(update_fields=("registration_status",))
+    def test_disabled_registration_rejects_otp_requests(self):
+        availability = RegistrationAvailability.objects.get(pk=1)
+        availability.is_registration_enabled = False
+        availability.save()
+
+        response = self.client.post(
+            self.request_url,
+            {"email": "participant@akgec.ac.in"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_otp_request_is_rejected_before_opening_time(self):
+        availability = RegistrationAvailability.objects.get(pk=1)
+        now = django_timezone.now()
+        availability.opens_at = now + timedelta(minutes=1)
+        availability.closes_at = now + timedelta(hours=1)
+        availability.save()
+
+        response = self.client.post(
+            self.request_url,
+            {"email": "participant@akgec.ac.in"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_otp_request_is_rejected_after_closing_time(self):
+        availability = RegistrationAvailability.objects.get(pk=1)
+        now = django_timezone.now()
+        availability.opens_at = now - timedelta(hours=1)
+        availability.closes_at = now - timedelta(minutes=1)
+        availability.save()
 
         response = self.client.post(
             self.request_url,
@@ -512,7 +605,6 @@ class EmailVerificationAPITests(TestCase):
 
         with self.assertRaises(OTPServiceError):
             get_verified_email_challenge(
-                self.event.pk,
                 challenge.email,
                 challenge.session_id,
             )
@@ -523,7 +615,6 @@ class EmailVerificationAPITests(TestCase):
             format="json",
         )
         verified_challenge = get_verified_email_challenge(
-            self.event.pk,
             challenge.email,
             challenge.session_id,
         )
@@ -531,7 +622,6 @@ class EmailVerificationAPITests(TestCase):
         self.assertEqual(verified_challenge.pk, challenge.pk)
         with self.assertRaises(OTPServiceError):
             get_verified_email_challenge(
-                self.event.pk,
                 "another@akgec.ac.in",
                 challenge.session_id,
             )
@@ -582,17 +672,11 @@ class RegistrationAPITests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.event = Event.objects.create(
-            name="Configurable Test Event",
-            description="Event description",
-            registration_status=Event.RegistrationStatus.OPEN,
-            additional_information={"venue": "Configured venue"},
-        )
-        self.url = f"/api/events/{self.event.pk}/registrations/"
+        enable_registration()
+        self.url = "/api/registrations/"
 
     def create_verified_challenge(self, email="participant@akgec.ac.in", **overrides):
         challenge = EmailVerificationChallenge(
-            event=overrides.pop("event", self.event),
             email=email,
             expires_at=overrides.pop(
                 "expires_at",
@@ -732,12 +816,8 @@ class RegistrationAPITests(TestCase):
         self.assertEqual(response.status_code, 410)
         self.assertEqual(Registration.objects.count(), 0)
 
-    def test_session_must_match_event_and_email(self):
+    def test_session_must_match_email(self):
         challenge = self.create_verified_challenge()
-        other_event = Event.objects.create(
-            name="Other event",
-            registration_status=Event.RegistrationStatus.OPEN,
-        )
 
         wrong_email_response = self.client.post(
             self.url,
@@ -747,14 +827,8 @@ class RegistrationAPITests(TestCase):
             ),
             format="json",
         )
-        other_event_response = self.client.post(
-            f"/api/events/{other_event.pk}/registrations/",
-            self.registration_payload(challenge),
-            format="json",
-        )
 
         self.assertEqual(wrong_email_response.status_code, 403)
-        self.assertEqual(other_event_response.status_code, 403)
         self.assertEqual(Registration.objects.count(), 0)
 
     def test_duplicate_email_and_student_number_are_rejected_by_database_constraints(self):
@@ -794,10 +868,11 @@ class RegistrationAPITests(TestCase):
         duplicate_student_challenge.refresh_from_db()
         self.assertFalse(duplicate_student_challenge.is_consumed)
 
-    def test_closed_registration_rejects_submission(self):
+    def test_disabled_registration_rejects_submission(self):
         challenge = self.create_verified_challenge()
-        self.event.registration_status = Event.RegistrationStatus.CLOSED
-        self.event.save(update_fields=("registration_status",))
+        availability = RegistrationAvailability.objects.get(pk=1)
+        availability.is_registration_enabled = False
+        availability.save()
 
         response = self.client.post(
             self.url,
@@ -807,6 +882,59 @@ class RegistrationAPITests(TestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertEqual(Registration.objects.count(), 0)
+
+    def test_registration_is_rejected_before_opening_time(self):
+        challenge = self.create_verified_challenge()
+        availability = RegistrationAvailability.objects.get(pk=1)
+        now = django_timezone.now()
+        availability.opens_at = now + timedelta(minutes=1)
+        availability.closes_at = now + timedelta(hours=1)
+        availability.save()
+
+        response = self.client.post(
+            self.url,
+            self.registration_payload(challenge),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Registration.objects.count(), 0)
+        challenge.refresh_from_db()
+        self.assertFalse(challenge.is_consumed)
+
+    def test_registration_is_rejected_after_closing_time(self):
+        challenge = self.create_verified_challenge()
+        availability = RegistrationAvailability.objects.get(pk=1)
+        now = django_timezone.now()
+        availability.opens_at = now - timedelta(hours=1)
+        availability.closes_at = now - timedelta(minutes=1)
+        availability.save()
+
+        response = self.client.post(
+            self.url,
+            self.registration_payload(challenge),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Registration.objects.count(), 0)
+        challenge.refresh_from_db()
+        self.assertFalse(challenge.is_consumed)
+
+    def test_missing_availability_configuration_fails_closed(self):
+        challenge = self.create_verified_challenge()
+        RegistrationAvailability.objects.filter(pk=1).delete()
+
+        response = self.client.post(
+            self.url,
+            self.registration_payload(challenge),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Registration.objects.count(), 0)
+        challenge.refresh_from_db()
+        self.assertFalse(challenge.is_consumed)
 
     @patch("apps.registrations.services.confirmation_email.send_confirmation_email")
     def test_unpaid_registration_cannot_send_confirmation_email(self, send_email):
@@ -948,12 +1076,8 @@ class ConcurrentRegistrationAPITests(TransactionTestCase):
 
     def setUp(self):
         cache.clear()
-        self.event = Event.objects.create(
-            name="Concurrent Test Event",
-            registration_status=Event.RegistrationStatus.OPEN,
-        )
+        enable_registration()
         self.challenge = EmailVerificationChallenge(
-            event=self.event,
             email="participant@akgec.ac.in",
             expires_at=django_timezone.now() + timedelta(minutes=5),
             is_verified=True,
@@ -973,7 +1097,7 @@ class ConcurrentRegistrationAPITests(TransactionTestCase):
             "residence": "day_scholar",
             "verification_session_id": str(self.challenge.session_id),
         }
-        url = f"/api/events/{self.event.pk}/registrations/"
+        url = "/api/registrations/"
 
         def submit_registration():
             close_old_connections()
@@ -990,3 +1114,41 @@ class ConcurrentRegistrationAPITests(TransactionTestCase):
         self.assertEqual(Registration.objects.count(), 1)
         self.challenge.refresh_from_db()
         self.assertTrue(self.challenge.is_consumed)
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+)
+class ConcurrentOTPRequestAPITests(TransactionTestCase):
+    def setUp(self):
+        cache.clear()
+        enable_registration()
+
+    def test_concurrent_requests_for_one_email_enforce_cooldown(self):
+        barrier = Barrier(2)
+        url = "/api/email-verifications/"
+        payload = {"email": "concurrent@akgec.ac.in"}
+
+        def request_otp_concurrently():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return APIClient().post(url, payload, format="json").status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(
+                executor.map(
+                    lambda _: request_otp_concurrently(),
+                    range(2),
+                )
+            )
+
+        self.assertCountEqual(responses, [202, 429])
+        self.assertEqual(
+            EmailVerificationChallenge.objects.filter(
+                email=payload["email"],
+            ).count(),
+            1,
+        )

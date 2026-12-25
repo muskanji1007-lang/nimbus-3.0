@@ -7,12 +7,79 @@ from django.contrib.auth.hashers import (
     make_password,
 )
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Lower
-
-from apps.events.models import Event
+from django.utils import timezone
 
 from .email_validation import normalize_akgec_email
+
+
+class RegistrationAvailability(models.Model):
+    id = models.PositiveSmallIntegerField(
+        primary_key=True,
+        default=1,
+        editable=False,
+    )
+    is_registration_enabled = models.BooleanField(default=False)
+    opens_at = models.DateTimeField(null=True, blank=True)
+    closes_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(id=1),
+                name="registration_availability_singleton",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        is_registration_enabled=False,
+                        opens_at__isnull=True,
+                        closes_at__isnull=True,
+                    )
+                    | Q(
+                        opens_at__isnull=False,
+                        closes_at__isnull=False,
+                        closes_at__gt=F("opens_at"),
+                    )
+                ),
+                name="registration_availability_window_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.opens_at is None and self.closes_at is None:
+            if self.is_registration_enabled:
+                raise ValidationError(
+                    "Opening and closing dates are required when registration is enabled."
+                )
+            return
+        if self.opens_at is None or self.closes_at is None:
+            raise ValidationError(
+                "Both opening and closing dates must be configured."
+            )
+        if not (
+            timezone.is_aware(self.opens_at)
+            and timezone.is_aware(self.closes_at)
+        ):
+            raise ValidationError(
+                "Opening and closing dates must be timezone-aware."
+            )
+        if self.closes_at <= self.opens_at:
+            raise ValidationError(
+                "The closing date must be later than the opening date."
+            )
+
+    def save(self, *args, **kwargs):
+        if self.pk not in (None, 1):
+            raise ValidationError("Only the singleton registration setting is allowed.")
+        self.pk = 1
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return "NIMBUS 3.0 registration availability"
 
 
 class Registration(models.Model):
@@ -31,11 +98,6 @@ class Registration(models.Model):
         default=uuid.uuid4,
         unique=True,
         editable=False,
-    )
-    event = models.ForeignKey(
-        Event,
-        on_delete=models.PROTECT,
-        related_name="registrations",
     )
     full_name = models.CharField(max_length=150)
     student_number = models.CharField(max_length=50)
@@ -73,12 +135,11 @@ class Registration(models.Model):
         constraints = [
             models.UniqueConstraint(
                 Lower("college_email"),
-                "event",
-                name="uniq_reg_event_email_ci",
+                name="uniq_registration_email_ci",
             ),
             models.UniqueConstraint(
-                fields=["event", "student_number"],
-                name="uniq_reg_event_student_no",
+                fields=["student_number"],
+                name="uniq_registration_student_number",
             ),
         ]
 
@@ -101,11 +162,6 @@ class Registration(models.Model):
 
 
 class EmailVerificationChallenge(models.Model):
-    event = models.ForeignKey(
-        Event,
-        on_delete=models.PROTECT,
-        related_name="email_verification_challenges",
-    )
     email = models.EmailField(max_length=254)
     otp_hash = models.CharField(max_length=256)
     session_id = models.UUIDField(
@@ -126,8 +182,8 @@ class EmailVerificationChallenge(models.Model):
         ordering = ["-created_at"]
         indexes = [
             models.Index(
-                fields=["event", "email"],
-                name="challenge_event_email_idx",
+                fields=["email", "is_consumed", "last_sent_at"],
+                name="challenge_email_cooldown_idx",
             ),
             models.Index(
                 fields=["expires_at", "is_consumed"],

@@ -1,4 +1,4 @@
-Use this verification code to verify your email for {{ event_name }}:
+Use this verification code to verify your email for NIMBUS 3.0:
 
 {{ otp }}
 

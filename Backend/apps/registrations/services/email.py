@@ -13,7 +13,6 @@ def send_verification_email(challenge, otp):
     body = render_to_string(
         "registrations/emails/otp.txt",
         {
-            "event_name": challenge.event.name,
             "otp": otp,
             "expiry_minutes": max(1, settings.OTP_EXPIRY_SECONDS // 60),
         },
