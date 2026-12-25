@@ -4,7 +4,7 @@ export const API_CONFIG = {
   otpResendPath: "/api/email-verifications/resend",
   otpVerifyPath: "/api/email-verifications/verify",
   registerPath: "/api/registrations",
-  timeoutMs: 15_000,
+  timeoutMs: 45_000,
 } as const;
 
 /**
