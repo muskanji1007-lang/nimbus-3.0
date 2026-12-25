@@ -1,15 +1,14 @@
 # NIMBUS 3.0 — Frontend ↔ Django Backend Integration
 
-The frontend is wired to the Django REST Framework API inside `Backend/` via Next.js server-side proxy routes (`src/app/api/*`), which avoids browser CORS issues and enforces required trailing slashes.
+The frontend is wired to the deployed Django REST Framework API (`https://nimbus-3-0-backend.onrender.com`) via Next.js server-side proxy routes (`src/app/api/*`), which avoids browser CORS issues and enforces required trailing slashes.
 
-## 1. Environment Setup (`.env.local`)
+## 1. Environment Setup (`.env.local` / Vercel)
 
-Copy `.env.example` to `.env.local`:
+Copy `.env.example` to `.env.local` (or set in Vercel Environment Variables):
 ```env
-BACKEND_API_URL=http://127.0.0.1:8000
+BACKEND_API_URL=https://nimbus-3-0-backend.onrender.com
 NEXT_PUBLIC_USE_MOCK_API=false
 ```
-If your Django backend is deployed (e.g., Render/Railway/VPS), set `BACKEND_API_URL` to that base URL (no trailing slash).
 
 ## 2. Wired Backend Endpoints
 
@@ -20,6 +19,8 @@ If your Django backend is deployed (e.g., Render/Railway/VPS), set `BACKEND_API_
 | `POST /api/email-verifications/verify` | `POST /api/email-verifications/verify/` | Verifies 6-digit OTP |
 | `POST /api/registrations` | `POST /api/registrations/` | Creates registration (`registration_id`, `status: awaiting_payment`) |
 
-## 3. Registration Gate Reminder
+## 3. Backend Readiness Checklist
 
-As documented in `Backend/API_DOCUMENTATION.md`, Django blocks all OTP and registration calls with `409 Conflict` until an administrator enables the singleton **Registration availability** record at `/admin/registrations/registrationavailability/` (`is_registration_enabled = True`, valid `opens_at` and `closes_at`).
+- Ensure migrations (`python manage.py migrate`) have been applied on the Render database.
+- Ensure the singleton **Registration availability** record at `/admin/registrations/registrationavailability/` has `is_registration_enabled = True` with valid `opens_at` and `closes_at` dates.
+- Ensure production SMTP credentials are configured on Render for OTP emails.
