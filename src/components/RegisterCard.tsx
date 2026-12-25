@@ -16,10 +16,14 @@ import {
   BRANCH_OPTIONS,
   EVENT_CONFIG,
   FIXED_ELIGIBLE_YEAR,
+  GENDER_OPTIONS,
+  RESIDENCE_OPTIONS,
 } from "@/config/event";
 import {
-  generateCollegeEmail,
+  requestEmailOtp,
+  resendEmailOtp,
   submitRegistration,
+  verifyEmailOtp,
 } from "@/lib/api/registration";
 import {
   buildAkgecEmail,
@@ -32,6 +36,7 @@ import type {
   RegistrationField,
   RegistrationPayload,
   RegistrationRecord,
+  ResidenceType,
 } from "@/types/registration";
 
 const INITIAL_FORM: RegistrationPayload = {
@@ -41,16 +46,15 @@ const INITIAL_FORM: RegistrationPayload = {
   phone: "",
   branch: "",
   year: FIXED_ELIGIBLE_YEAR,
-  section: "",
-  teamName: "",
-  motivation: "",
+  gender: "",
+  residence: "",
+  verificationSessionId: "",
 };
 
 const STEP_1_FIELDS: RegistrationField[] = [
   "fullName",
   "studentNumber",
   "email",
-  "phone",
 ];
 
 function getFieldClassName(hasError: boolean): string {
@@ -61,6 +65,17 @@ function getFieldClassName(hasError: boolean): string {
   }`;
 }
 
+function formatBackendStatus(status: string): string {
+  return status
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatResidence(residence: ResidenceType): string {
+  return residence === "hosteller" ? "Hosteller" : "Day Scholar";
+}
+
 export function RegisterCard() {
   const [step, setStep] = useState<1 | 2>(1);
   const [form, setForm] = useState<RegistrationPayload>(INITIAL_FORM);
@@ -68,31 +83,32 @@ export function RegisterCard() {
   const [touched, setTouched] = useState<
     Partial<Record<RegistrationField, boolean>>
   >({});
+
+  // OTP state
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [otpError, setOtpError] = useState<string | null>(null);
+
+  // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmedRecord, setConfirmedRecord] =
     useState<RegistrationRecord | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Sync generated @akgec.ac.in email from backend API when in live mode
+  // 60-second resend countdown
   useEffect(() => {
-    let active = true;
-
-    if (
-      form.fullName.trim().length >= 2 &&
-      /^\d{7,8}$/.test(form.studentNumber)
-    ) {
-      generateCollegeEmail(form.fullName, form.studentNumber).then((email) => {
-        if (active && email) {
-          setForm((prev) => (prev.email === email ? prev : { ...prev, email }));
-        }
-      });
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [form.fullName, form.studentNumber]);
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   const updateField = <K extends RegistrationField>(
     field: K,
@@ -108,8 +124,16 @@ export function RegisterCard() {
       [field]: sanitizedValue,
     };
 
+    // Reset OTP verification whenever Full Name or Student Number changes
     if (field === "fullName" || field === "studentNumber") {
       next.email = buildAkgecEmail(next.fullName, next.studentNumber);
+      next.verificationSessionId = "";
+      setOtp("");
+      setOtpSent(false);
+      setIsEmailVerified(false);
+      setResendCooldown(0);
+      setOtpNotice(null);
+      setOtpError(null);
     }
 
     setForm(next);
@@ -127,8 +151,98 @@ export function RegisterCard() {
     setErrors((prev) => ({ ...prev, [field]: error }));
   };
 
+  const handleSendOtp = async () => {
+    setOtpError(null);
+    setOtpNotice(null);
+    setServerError(null);
+
+    const nameErr = validateRegistrationField("fullName", form);
+    const numErr = validateRegistrationField("studentNumber", form);
+    const emailErr = validateRegistrationField("email", form);
+
+    if (nameErr || numErr || emailErr) {
+      setTouched((prev) => ({
+        ...prev,
+        fullName: true,
+        studentNumber: true,
+        email: true,
+      }));
+      setErrors((prev) => ({
+        ...prev,
+        fullName: nameErr,
+        studentNumber: numErr,
+        email: emailErr,
+      }));
+      return;
+    }
+
+    setIsSendingOtp(true);
+    const result = await requestEmailOtp(form.email);
+    setIsSendingOtp(false);
+
+    if (!result.success) {
+      setOtpError(result.message);
+      return;
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      verificationSessionId: result.verificationSessionId,
+    }));
+    setOtpSent(true);
+    setIsEmailVerified(false);
+    setResendCooldown(60);
+    setOtpNotice(result.detail);
+  };
+
+  const handleResendOtp = async () => {
+    if (!form.verificationSessionId || resendCooldown > 0) return;
+    setOtpError(null);
+    setOtpNotice(null);
+
+    setIsSendingOtp(true);
+    const result = await resendEmailOtp(form.verificationSessionId);
+    setIsSendingOtp(false);
+
+    if (!result.success) {
+      setOtpError(result.message);
+      return;
+    }
+
+    setResendCooldown(60);
+    setOtpNotice(result.detail);
+  };
+
+  const handleVerifyOtp = async () => {
+    setOtpError(null);
+    setOtpNotice(null);
+
+    if (!form.verificationSessionId) {
+      setOtpError("Request an OTP first.");
+      return;
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      setOtpError("Enter the 6-digit numeric OTP sent to your email.");
+      return;
+    }
+
+    setIsVerifyingOtp(true);
+    const result = await verifyEmailOtp(form.verificationSessionId, otp);
+    setIsVerifyingOtp(false);
+
+    if (!result.success) {
+      setOtpError(result.message);
+      return;
+    }
+
+    setIsEmailVerified(true);
+    setErrors((prev) => ({ ...prev, verificationSessionId: undefined }));
+    setOtpNotice(result.detail);
+  };
+
   const handleNextStep = () => {
     setServerError(null);
+    setOtpError(null);
     const stepErrors: FieldErrors = {};
     const stepTouched: Partial<Record<RegistrationField, boolean>> = {};
 
@@ -141,9 +255,16 @@ export function RegisterCard() {
     setTouched((prev) => ({ ...prev, ...stepTouched }));
     setErrors((prev) => ({ ...prev, ...stepErrors }));
 
-    if (Object.keys(stepErrors).length === 0) {
-      setStep(2);
+    if (Object.keys(stepErrors).length > 0) {
+      return;
     }
+
+    if (!isEmailVerified || !form.verificationSessionId) {
+      setOtpError("Verify your @akgec.ac.in email with OTP before continuing.");
+      return;
+    }
+
+    setStep(2);
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -164,12 +285,14 @@ export function RegisterCard() {
         phone: true,
         branch: true,
         year: true,
-        section: true,
-        teamName: true,
-        motivation: true,
+        gender: true,
+        residence: true,
+        verificationSessionId: true,
       });
 
-      const hasStep1Err = STEP_1_FIELDS.some((f) => validation.errors[f]);
+      const hasStep1Err =
+        STEP_1_FIELDS.some((f) => validation.errors[f]) ||
+        Boolean(validation.errors.verificationSessionId);
       if (hasStep1Err) {
         setStep(1);
       }
@@ -184,9 +307,22 @@ export function RegisterCard() {
       setServerError(result.message);
       if (result.fieldErrors) {
         setErrors((prev) => ({ ...prev, ...result.fieldErrors }));
-        if (STEP_1_FIELDS.some((f) => result.fieldErrors?.[f])) {
-          setStep(1);
-        }
+      }
+
+      if (
+        result.code === "UNVERIFIED_SESSION" ||
+        result.code === "EXPIRED_SESSION"
+      ) {
+        setIsEmailVerified(false);
+        setOtpSent(false);
+        setOtp("");
+        setForm((prev) => ({ ...prev, verificationSessionId: "" }));
+        setStep(1);
+      } else if (
+        result.fieldErrors &&
+        STEP_1_FIELDS.some((f) => result.fieldErrors?.[f])
+      ) {
+        setStep(1);
       }
       return;
     }
@@ -194,10 +330,10 @@ export function RegisterCard() {
     setConfirmedRecord(result.data);
   };
 
-  const handleCopyPassId = async () => {
+  const handleCopyRegistrationId = async () => {
     if (!confirmedRecord) return;
     try {
-      await navigator.clipboard.writeText(confirmedRecord.passId);
+      await navigator.clipboard.writeText(confirmedRecord.registrationId);
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 1800);
     } catch {
@@ -209,6 +345,12 @@ export function RegisterCard() {
     setForm(INITIAL_FORM);
     setErrors({});
     setTouched({});
+    setOtp("");
+    setOtpSent(false);
+    setIsEmailVerified(false);
+    setResendCooldown(0);
+    setOtpNotice(null);
+    setOtpError(null);
     setServerError(null);
     setConfirmedRecord(null);
     setStep(1);
@@ -230,12 +372,12 @@ export function RegisterCard() {
             id="register-card-title"
             className="mt-1 text-lg font-semibold text-[#f3f6fa]"
           >
-            {confirmedRecord ? "Registration Confirmed" : "Participant Details"}
+            {confirmedRecord ? "Registration Submitted" : "Participant Details"}
           </h2>
         </div>
 
         <span className="rounded-md border border-white/10 bg-[#0c111b] px-2.5 py-1 text-[11px] font-medium text-[#8e9bb0]">
-          {confirmedRecord ? "Confirmed" : `0${step} / 02`}
+          {confirmedRecord ? "Submitted" : `0${step} / 02`}
         </span>
       </div>
 
@@ -245,10 +387,11 @@ export function RegisterCard() {
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#2eb8ff]" />
             <div>
               <p className="text-sm font-medium text-[#f3f6fa]">
-                Your seat for {EVENT_CONFIG.eventName} is reserved.
+                Your registration for {EVENT_CONFIG.eventName} is recorded.
               </p>
               <p className="mt-1 text-xs text-[#8e9bb0]">
-                Keep your Pass ID for check-in at {EVENT_CONFIG.specs[1].value}.
+                Status: {formatBackendStatus(confirmedRecord.status)}. Keep your
+                Registration ID below for reference.
               </p>
             </div>
           </div>
@@ -273,16 +416,21 @@ export function RegisterCard() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[#58657a]">Branch &amp; Section</dt>
+              <dt className="text-xs text-[#58657a]">Branch &amp; Year</dt>
               <dd className="mt-0.5 text-[#f3f6fa]">
-                {confirmedRecord.branch} · {confirmedRecord.section} (
-                {confirmedRecord.year})
+                {confirmedRecord.branch} · {confirmedRecord.year}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[#58657a]">Pass ID</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-[#2eb8ff]">
-                {confirmedRecord.passId}
+              <dt className="text-xs text-[#58657a]">Residence</dt>
+              <dd className="mt-0.5 text-[#f3f6fa]">
+                {formatResidence(confirmedRecord.residence)}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-[#58657a]">Registration ID</dt>
+              <dd className="mt-0.5 break-all font-mono text-xs font-semibold text-[#2eb8ff]">
+                {confirmedRecord.registrationId}
               </dd>
             </div>
           </dl>
@@ -290,7 +438,7 @@ export function RegisterCard() {
           <div className="flex flex-wrap items-center gap-2.5 border-t border-white/[0.08] pt-5 print:hidden">
             <button
               type="button"
-              onClick={handleCopyPassId}
+              onClick={handleCopyRegistrationId}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2eb8ff] px-3 py-2.5 text-xs font-bold text-[#03101c] transition hover:bg-[#56c7ff]"
             >
               {copiedId ? (
@@ -301,7 +449,7 @@ export function RegisterCard() {
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" />
-                  Copy Pass ID
+                  Copy Registration ID
                 </>
               )}
             </button>
@@ -388,22 +536,52 @@ export function RegisterCard() {
                 )}
               </div>
 
+              {/* College Email + Send OTP */}
               <div>
-                <label
-                  htmlFor="email"
-                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
-                >
-                  College Email (Auto-filled)
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  readOnly
-                  value={form.email}
-                  placeholder="College Email (Auto-filled)"
-                  className="w-full cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#7dd3fc] placeholder:text-[#58657a] focus:outline-none"
-                />
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label
+                    htmlFor="email"
+                    className="text-xs font-medium text-[#8e9bb0]"
+                  >
+                    College Email (Auto-filled)
+                  </label>
+                  {isEmailVerified && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2eb8ff]">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Verified
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    readOnly
+                    value={form.email}
+                    placeholder="College Email (Auto-filled)"
+                    className="min-w-0 flex-1 cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#7dd3fc] placeholder:text-[#58657a] focus:outline-none"
+                  />
+
+                  {!isEmailVerified && (
+                    <button
+                      type="button"
+                      onClick={handleSendOtp}
+                      disabled={isSendingOtp || !form.email}
+                      className="shrink-0 rounded-lg border border-[#2eb8ff]/40 bg-[#0c1a2e] px-3.5 py-2.5 text-xs font-semibold text-[#7dd3fc] transition hover:border-[#2eb8ff] hover:bg-[#2eb8ff] hover:text-[#03101c] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isSendingOtp ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : otpSent ? (
+                        "Re-send"
+                      ) : (
+                        "Send OTP"
+                      )}
+                    </button>
+                  )}
+                </div>
+
                 {errors.email && (
                   <p className="mt-1 text-[11px] text-rose-400">
                     {errors.email}
@@ -411,6 +589,77 @@ export function RegisterCard() {
                 )}
               </div>
 
+              {/* OTP Input Row */}
+              {otpSent && !isEmailVerified && (
+                <div className="animate-step-in space-y-2 rounded-lg border border-white/10 bg-[#070a11] p-3.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="otp"
+                      className="text-xs font-medium text-[#8e9bb0]"
+                    >
+                      Email Verification OTP
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleResendOtp}
+                      disabled={isSendingOtp || resendCooldown > 0}
+                      className="text-[11px] font-medium text-[#2eb8ff] transition hover:text-[#56c7ff] disabled:cursor-not-allowed disabled:text-[#58657a]"
+                    >
+                      {resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : "Resend OTP"}
+                    </button>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      id="otp"
+                      name="otp"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="6-digit OTP"
+                      value={otp}
+                      onChange={(e) => {
+                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                        setOtpError(null);
+                      }}
+                      className={`${getFieldClassName(Boolean(otpError))} flex-1 font-mono tracking-[0.2em]`}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyOtp}
+                      disabled={isVerifyingOtp || otp.length !== 6}
+                      className="shrink-0 rounded-lg bg-[#2eb8ff] px-4 py-2.5 text-xs font-bold text-[#03101c] transition hover:bg-[#56c7ff] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isVerifyingOtp ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Verify"
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {otpNotice && !otpError && (
+                <p className="text-[11px] text-[#7dd3fc]">{otpNotice}</p>
+              )}
+              {otpError && (
+                <p className="text-[11px] text-rose-400">{otpError}</p>
+              )}
+
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="group mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:-translate-y-0.5 hover:bg-[#56c7ff]"
+              >
+                Continue to Step 2
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+              </button>
+            </div>
+          ) : (
+            <div key="step-2" className="animate-step-in space-y-4">
               <div>
                 <label
                   htmlFor="phone"
@@ -441,18 +690,7 @@ export function RegisterCard() {
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleNextStep}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:bg-[#56c7ff]"
-              >
-                Continue to Step 2
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <div key="step-2" className="animate-step-in space-y-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
                     htmlFor="branch"
@@ -469,7 +707,7 @@ export function RegisterCard() {
                     className={getFieldClassName(Boolean(errors.branch))}
                   >
                     <option value="" className="bg-[#0c111b] text-[#58657a]">
-                      Select
+                      Select Branch
                     </option>
                     {BRANCH_OPTIONS.map((branch) => (
                       <option
@@ -504,87 +742,86 @@ export function RegisterCard() {
                     className="w-full cursor-default rounded-lg border border-white/10 bg-[#070a11] px-3.5 py-2.5 text-sm text-[#f3f6fa] focus:outline-none"
                   />
                 </div>
+              </div>
 
-                <div className="col-span-2 sm:col-span-1">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label
-                    htmlFor="section"
+                    htmlFor="gender"
                     className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
                   >
-                    Section
+                    Gender
                   </label>
-                  <input
-                    id="section"
-                    name="section"
-                    type="text"
-                    placeholder="CS-2"
-                    value={form.section}
-                    onChange={(e) => updateField("section", e.target.value)}
-                    onBlur={() => handleBlur("section")}
-                    className={getFieldClassName(Boolean(errors.section))}
-                  />
-                  {errors.section && (
+                  <select
+                    id="gender"
+                    name="gender"
+                    value={form.gender}
+                    onChange={(e) => updateField("gender", e.target.value)}
+                    onBlur={() => handleBlur("gender")}
+                    className={getFieldClassName(Boolean(errors.gender))}
+                  >
+                    <option value="" className="bg-[#0c111b] text-[#58657a]">
+                      Select Gender
+                    </option>
+                    {GENDER_OPTIONS.map((gender) => (
+                      <option
+                        key={gender}
+                        value={gender}
+                        className="bg-[#0c111b] text-[#f3f6fa]"
+                      >
+                        {gender}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.gender && (
                     <p className="mt-1 text-[11px] text-rose-400">
-                      {errors.section}
+                      {errors.gender}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="residence"
+                    className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
+                  >
+                    Residence
+                  </label>
+                  <select
+                    id="residence"
+                    name="residence"
+                    value={form.residence}
+                    onChange={(e) =>
+                      updateField(
+                        "residence",
+                        e.target.value as RegistrationPayload["residence"]
+                      )
+                    }
+                    onBlur={() => handleBlur("residence")}
+                    className={getFieldClassName(Boolean(errors.residence))}
+                  >
+                    <option value="" className="bg-[#0c111b] text-[#58657a]">
+                      Select Residence
+                    </option>
+                    {RESIDENCE_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.value}
+                        value={opt.value}
+                        className="bg-[#0c111b] text-[#f3f6fa]"
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.residence && (
+                    <p className="mt-1 text-[11px] text-rose-400">
+                      {errors.residence}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="teamName"
-                  className="mb-1.5 block text-xs font-medium text-[#8e9bb0]"
-                >
-                  Team Name (Optional)
-                </label>
-                <input
-                  id="teamName"
-                  name="teamName"
-                  type="text"
-                  placeholder="Optional"
-                  value={form.teamName || ""}
-                  onChange={(e) => updateField("teamName", e.target.value)}
-                  onBlur={() => handleBlur("teamName")}
-                  className={getFieldClassName(Boolean(errors.teamName))}
-                />
-                {errors.teamName && (
-                  <p className="mt-1 text-[11px] text-rose-400">
-                    {errors.teamName}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="motivation"
-                    className="text-xs font-medium text-[#8e9bb0]"
-                  >
-                    Why do you want to join?
-                  </label>
-                  <span className="text-[11px] text-[#58657a]">
-                    {form.motivation.length}/400
-                  </span>
-                </div>
-                <textarea
-                  id="motivation"
-                  name="motivation"
-                  rows={3}
-                  maxLength={400}
-                  placeholder="Share briefly what excites you about Nimbus 3.0..."
-                  value={form.motivation}
-                  onChange={(e) => updateField("motivation", e.target.value)}
-                  onBlur={() => handleBlur("motivation")}
-                  className={`${getFieldClassName(Boolean(errors.motivation))} resize-none`}
-                />
-                {errors.motivation && (
-                  <p className="mt-1 text-[11px] text-rose-400">
-                    {errors.motivation}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3 pt-1">
+              <div className="flex items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -600,7 +837,7 @@ export function RegisterCard() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:bg-[#56c7ff] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="group flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#2eb8ff] px-4 py-3 text-sm font-bold text-[#03101c] transition hover:-translate-y-0.5 hover:bg-[#56c7ff] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSubmitting ? (
                     <>
@@ -610,7 +847,7 @@ export function RegisterCard() {
                   ) : (
                     <>
                       Submit Registration
-                      <ArrowRight className="h-4 w-4" />
+                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                     </>
                   )}
                 </button>

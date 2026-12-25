@@ -1,20 +1,16 @@
 export const API_CONFIG = {
-  baseUrl: (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, ""),
-  registerPath:
-    process.env.NEXT_PUBLIC_API_REGISTER_PATH || "/api/v1/registrations",
-  lookupPath:
-    process.env.NEXT_PUBLIC_API_LOOKUP_PATH || "/api/v1/registrations/lookup",
-  timeoutMs: 12_000,
+  // Same-origin Next.js proxy endpoints forwarding to Django (/api/.../)
+  otpRequestPath: "/api/email-verifications",
+  otpResendPath: "/api/email-verifications/resend",
+  otpVerifyPath: "/api/email-verifications/verify",
+  registerPath: "/api/registrations",
+  timeoutMs: 15_000,
 } as const;
 
 /**
- * Automatically runs in mock mode until NEXT_PUBLIC_API_BASE_URL is configured
- * (or if NEXT_PUBLIC_USE_MOCK_API is explicitly set to "true").
+ * Live Django API is active by default via the Next.js server-side proxy.
+ * Set NEXT_PUBLIC_USE_MOCK_API=true in .env.local only for offline UI testing.
  */
 export function isMockApiEnabled(): boolean {
-  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "true") return true;
-  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "false") {
-    return API_CONFIG.baseUrl.length === 0;
-  }
-  return API_CONFIG.baseUrl.length === 0;
+  return process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
 }

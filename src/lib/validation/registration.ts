@@ -6,12 +6,14 @@ import type {
 
 export type FieldErrors = Partial<Record<RegistrationField, string>>;
 
-const AKGEC_EMAIL_REGEX = /^[a-z0-9]+@akgec\.ac\.in$/;
+const AKGEC_EMAIL_REGEX = /^[a-z0-9._+-]+@akgec\.ac\.in$/;
 const STUDENT_NUMBER_REGEX = /^\d{7,8}$/;
 const PHONE_REGEX = /^[6-9]\d{9}$/;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Generates official AKGEC college email using the society backend rule:
+ * Generates official AKGEC college email:
  * <firstName><studentNumber>@akgec.ac.in
  */
 export function buildAkgecEmail(
@@ -61,9 +63,9 @@ export function sanitizeRegistrationPayload(
     phone: normalizePhone(payload.phone),
     branch: payload.branch.trim(),
     year: FIXED_ELIGIBLE_YEAR,
-    section: payload.section.trim().toUpperCase(),
-    teamName: payload.teamName?.trim() || "",
-    motivation: payload.motivation.trim().replace(/\s+/g, " "),
+    gender: payload.gender.trim(),
+    residence: payload.residence,
+    verificationSessionId: payload.verificationSessionId.trim(),
   };
 }
 
@@ -76,7 +78,7 @@ export function validateRegistrationField(
       const value = payload.fullName.trim();
       if (!value) return "Full name is required.";
       if (value.length < 2) return "Enter at least 2 characters.";
-      if (value.length > 80) return "Name cannot exceed 80 characters.";
+      if (value.length > 150) return "Name cannot exceed 150 characters.";
       return undefined;
     }
 
@@ -122,24 +124,25 @@ export function validateRegistrationField(
       return undefined;
     }
 
-    case "section": {
-      const value = payload.section.trim();
-      if (!value) return "Section is required (e.g., CS-2).";
-      if (value.length > 16) return "Enter a valid section.";
+    case "gender": {
+      if (!payload.gender.trim()) return "Select your gender.";
       return undefined;
     }
 
-    case "teamName": {
-      const value = payload.teamName?.trim() || "";
-      if (value.length > 40) return "Team name cannot exceed 40 characters.";
+    case "residence": {
+      if (
+        payload.residence !== "hosteller" &&
+        payload.residence !== "day_scholar"
+      ) {
+        return "Select Hosteller or Day Scholar.";
+      }
       return undefined;
     }
 
-    case "motivation": {
-      const value = payload.motivation.trim();
-      if (!value) return "Share a brief line on why you want to join.";
-      if (value.length < 10) return "Write at least 10 characters.";
-      if (value.length > 400) return "Keep response under 400 characters.";
+    case "verificationSessionId": {
+      if (!UUID_REGEX.test(payload.verificationSessionId.trim())) {
+        return "Verify your @akgec.ac.in email with OTP first.";
+      }
       return undefined;
     }
 
@@ -159,9 +162,9 @@ export function validateRegistrationForm(payload: RegistrationPayload): {
     "phone",
     "branch",
     "year",
-    "section",
-    "teamName",
-    "motivation",
+    "gender",
+    "residence",
+    "verificationSessionId",
   ];
 
   const errors: FieldErrors = {};

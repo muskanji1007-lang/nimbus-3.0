@@ -48,7 +48,7 @@ body {
   backdrop-filter: blur(14px);
 }
 
-/* Subtle, tasteful motion */
+/* Smooth, refined motion */
 @keyframes fade-up {
   from {
     opacity: 0;
@@ -71,6 +71,16 @@ body {
   }
 }
 
+@keyframes title-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 12px rgba(46, 184, 255, 0.14));
+  }
+  50% {
+    filter: drop-shadow(0 0 24px rgba(46, 184, 255, 0.32));
+  }
+}
+
 .animate-fade-up {
   animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -83,15 +93,25 @@ body {
   animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
+.animate-fade-up-delay-3 {
+  animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
 .animate-step-in {
   animation: step-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-title-glow {
+  animation: title-glow 4.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-fade-up-delay-1,
   .animate-fade-up-delay-2,
-  .animate-step-in {
+  .animate-fade-up-delay-3,
+  .animate-step-in,
+  .animate-title-glow {
     animation: none;
   }
 }

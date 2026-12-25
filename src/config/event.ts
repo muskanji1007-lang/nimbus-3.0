@@ -1,4 +1,4 @@
-import type { YearOfStudy } from "@/types/registration";
+import type { ResidenceType, YearOfStudy } from "@/types/registration";
 
 export const EVENT_CONFIG = {
   organization: "CLOUD COMPUTING CELL, AKGEC",
@@ -55,9 +55,9 @@ export const EVENT_CONFIG = {
     },
     {
       index: "03",
-      title: "Official AKGEC Pass",
+      title: "OTP Verified Registration",
       description:
-        "Auto-verified AKGEC email generation from your name & student number with instant Pass ID issuance.",
+        "Auto-generated @akgec.ac.in email with 6-digit OTP verification and instant Registration ID.",
     },
     {
       index: "04",
@@ -73,9 +73,9 @@ export const EVENT_CONFIG = {
         "NIMBUS 3.0 is open exclusively to 1st year B.Tech students of AKGEC across all engineering branches.",
     },
     {
-      question: "How is my AKGEC email generated in the form?",
+      question: "How is my AKGEC email generated and verified?",
       answer:
-        "Enter your Full Name and Student Number—your official @akgec.ac.in email is generated automatically.",
+        "Enter your Full Name and Student Number to generate your @akgec.ac.in email, then verify it with the 6-digit OTP sent to your inbox.",
     },
     {
       question: "Do I need prior cloud or DevOps experience?",
@@ -109,6 +109,16 @@ export const BRANCH_OPTIONS = [
   "EN",
   "ME",
   "CE",
+] as const;
+
+export const GENDER_OPTIONS = ["Male", "Female", "Other"] as const;
+
+export const RESIDENCE_OPTIONS: readonly {
+  value: ResidenceType;
+  label: string;
+}[] = [
+  { value: "hosteller", label: "Hosteller" },
+  { value: "day_scholar", label: "Day Scholar" },
 ] as const;
 
 export const FIXED_ELIGIBLE_YEAR: YearOfStudy = "1st Year";
