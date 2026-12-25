@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 
+const DEFAULT_BACKEND_URL = "https://nimbus-3-0-backend.onrender.com";
+
 function getBackendBaseUrl(): string {
   const raw =
     process.env.BACKEND_API_URL ||
     process.env.NEXT_PUBLIC_API_BASE_URL ||
-    "http://127.0.0.1:8000";
+    DEFAULT_BACKEND_URL;
   return raw.replace(/\/+$/, "");
 }
 
@@ -37,12 +39,22 @@ export async function forwardPostToBackend(
       },
       body: JSON.stringify(body),
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      // Render free tier can take 20-45s on cold start
+      signal: AbortSignal.timeout(45_000),
     });
 
-    const data = await upstream.json().catch(() => ({
-      detail: upstream.statusText || "Unexpected response from backend.",
-    }));
+    const rawText = await upstream.text();
+    let data: unknown = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      data = {
+        detail:
+          upstream.status >= 500
+            ? "Backend server returned an internal error. Please verify migrations and database configuration on the backend."
+            : upstream.statusText || "Unexpected response from backend.",
+      };
+    }
 
     return NextResponse.json(data, { status: upstream.status });
   } catch (error) {
@@ -51,8 +63,8 @@ export async function forwardPostToBackend(
     return NextResponse.json(
       {
         detail: isTimeout
-          ? "Backend server timed out. Please try again."
-          : "Unable to connect to the NIMBUS 3.0 backend server. Ensure Django is running or BACKEND_API_URL is configured.",
+          ? "Backend server took too long to wake up. Please try again in a moment."
+          : "Unable to connect to the NIMBUS 3.0 backend server.",
       },
       { status: 503 }
     );
