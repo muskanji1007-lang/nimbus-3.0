@@ -10,7 +10,11 @@ export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section id="faq" aria-labelledby="faq-heading" className="pt-2 pb-16">
+    <section
+      id="faq"
+      aria-labelledby="faq-heading"
+      className="scroll-mt-24 pt-2 pb-16"
+    >
       <RevealOnScroll>
         <div className="mb-7">
           <p className="text-[11px] font-medium tracking-[0.16em] text-[#2eb8ff]">
