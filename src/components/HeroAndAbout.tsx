@@ -65,7 +65,11 @@ export function HeroAndAbout() {
       </section>
 
       {/* About Section */}
-      <section id="about" aria-labelledby="about-heading" className="pt-4">
+      <section
+        id="about"
+        aria-labelledby="about-heading"
+        className="scroll-mt-24 pt-4"
+      >
         <RevealOnScroll>
           <div className="figma-card rounded-2xl p-6 transition duration-300 hover:border-white/15 sm:p-8">
             <div className="grid gap-6 sm:grid-cols-12">
