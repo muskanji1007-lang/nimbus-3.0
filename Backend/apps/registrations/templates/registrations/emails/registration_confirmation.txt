@@ -1,0 +1,5 @@
+Hello {{ student_name }},
+
+Your registration for {{ event_name }} was successful.
+
+Registration ID: {{ registration_id }}
