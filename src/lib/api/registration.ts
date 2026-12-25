@@ -1,11 +1,12 @@
-import { EVENT_CONFIG, FIXED_ELIGIBLE_YEAR } from "@/config/event";
 import { API_CONFIG, isMockApiEnabled } from "@/lib/api/config";
 import {
-  buildAkgecEmail,
   sanitizeRegistrationPayload,
   validateRegistrationForm,
 } from "@/lib/validation/registration";
 import type {
+  OtpErrorResponse,
+  OtpRequestResponse,
+  OtpVerifyResponse,
   RegistrationErrorResponse,
   RegistrationPayload,
   RegistrationRecord,
@@ -14,11 +15,50 @@ import type {
 
 const MOCK_STORAGE_KEY = "ccc_nimbus_3_mock_registrations";
 
-function generateMockPassId(studentNumber: string): string {
-  const cleanNo =
-    studentNumber.replace(/[^A-Z0-9]/gi, "").slice(-4) || "0000";
-  const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `NMB3-${cleanNo}-${randomSuffix}`;
+const DRF_FIELD_MAP: Partial<
+  Record<string, keyof RegistrationPayload>
+> = {
+  full_name: "fullName",
+  student_number: "studentNumber",
+  college_email: "email",
+  email: "email",
+  phone_number: "phone",
+  branch: "branch",
+  gender: "gender",
+  residence: "residence",
+  verification_session_id: "verificationSessionId",
+};
+
+function parseDrfErrors(json: Record<string, unknown>): {
+  message: string;
+  fieldErrors?: Partial<Record<keyof RegistrationPayload, string>>;
+} {
+  if (typeof json.detail === "string" && json.detail.trim()) {
+    return { message: json.detail };
+  }
+
+  const fieldErrors: Partial<Record<keyof RegistrationPayload, string>> = {};
+  const messages: string[] = [];
+
+  for (const [key, value] of Object.entries(json)) {
+    const firstMsg = Array.isArray(value)
+      ? String(value[0] ?? "")
+      : typeof value === "string"
+        ? value
+        : "";
+    if (!firstMsg) continue;
+
+    messages.push(firstMsg);
+    const mappedField = DRF_FIELD_MAP[key];
+    if (mappedField) {
+      fieldErrors[mappedField] = firstMsg;
+    }
+  }
+
+  return {
+    message: messages[0] || "Request validation failed. Check your details.",
+    fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+  };
 }
 
 function readMockStore(): RegistrationRecord[] {
@@ -38,49 +78,195 @@ function writeMockStore(records: RegistrationRecord[]): void {
   try {
     window.localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(records));
   } catch {
-    // Ignore storage quota errors in restricted browsing modes
+    // Ignore storage quota errors
   }
 }
 
-export function clearMockRegistrations(): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(MOCK_STORAGE_KEY);
-}
+export async function requestEmailOtp(
+  email: string
+): Promise<OtpRequestResponse | OtpErrorResponse> {
+  const normalizedEmail = email.trim().toLowerCase();
 
-/**
- * Generates college email via backend when live API is configured,
- * falling back cleanly to the deterministic AKGEC email rule.
- */
-export async function generateCollegeEmail(
-  fullName: string,
-  studentNumber: string
-): Promise<string> {
-  const fallback = buildAkgecEmail(fullName, studentNumber);
-  if (!fallback || isMockApiEnabled()) {
-    return fallback;
+  if (isMockApiEnabled()) {
+    await new Promise((r) => setTimeout(r, 450));
+    return {
+      success: true,
+      detail: "Mock mode: use OTP 123456 to verify.",
+      verificationSessionId: crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    };
   }
 
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/api/otp/generate-email`, {
+    const response = await fetch(API_CONFIG.otpRequestPath, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ fullName, studentNumber }),
+      body: JSON.stringify({ email: normalizedEmail }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
     });
-    if (!response.ok) return fallback;
-    const json = (await response.json()) as { email?: string };
-    return json.email || fallback;
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(
+        json.detail ??
+          "If the address can receive email, a verification code has been sent."
+      ),
+      verificationSessionId: String(json.verification_session_id ?? ""),
+      expiresAt: String(json.expires_at ?? ""),
+    };
   } catch {
-    return fallback;
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to send OTP. Check backend connectivity and try again.",
+    };
+  }
+}
+
+export async function resendEmailOtp(
+  verificationSessionId: string
+): Promise<OtpRequestResponse | OtpErrorResponse> {
+  if (isMockApiEnabled()) {
+    await new Promise((r) => setTimeout(r, 400));
+    return {
+      success: true,
+      detail: "Mock mode: new OTP is 123456.",
+      verificationSessionId,
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.otpResendPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        verification_session_id: verificationSessionId,
+      }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(json.detail ?? "A new verification code has been sent."),
+      verificationSessionId: String(
+        json.verification_session_id ?? verificationSessionId
+      ),
+      expiresAt: String(json.expires_at ?? ""),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to resend OTP. Please try again shortly.",
+    };
+  }
+}
+
+export async function verifyEmailOtp(
+  verificationSessionId: string,
+  otp: string
+): Promise<OtpVerifyResponse | OtpErrorResponse> {
+  if (isMockApiEnabled()) {
+    await new Promise((r) => setTimeout(r, 400));
+    if (otp !== "123456") {
+      return {
+        success: false,
+        statusCode: 400,
+        message: "Mock mode: enter 123456 to verify.",
+      };
+    }
+    return {
+      success: true,
+      detail: "Email verified successfully.",
+      verified: true,
+      verificationSessionId,
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.otpVerifyPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        verification_session_id: verificationSessionId,
+        otp,
+      }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(json.detail ?? "Email verified successfully."),
+      verified: Boolean(json.verified),
+      verificationSessionId: String(
+        json.verification_session_id ?? verificationSessionId
+      ),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to verify OTP right now. Please try again.",
+    };
   }
 }
 
 async function submitToMockAdapter(
   payload: RegistrationPayload
 ): Promise<RegistrationResult> {
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  await new Promise((r) => setTimeout(r, 600));
 
   const existing = readMockStore();
   const duplicate = existing.find(
@@ -90,24 +276,26 @@ async function submitToMockAdapter(
   );
 
   if (duplicate) {
-    const isEmailMatch =
-      duplicate.email.toLowerCase() === payload.email.toLowerCase();
     return {
       success: false,
-      code: "DUPLICATE_EMAIL",
-      message: `Already registered under Pass ID ${duplicate.passId}.`,
-      fieldErrors: isEmailMatch
-        ? { email: "This AKGEC email is already registered for NIMBUS 3.0." }
-        : { studentNumber: "This student number is already registered." },
+      code: "CONFLICT",
+      message: "This email or student number is already registered.",
     };
   }
 
   const record: RegistrationRecord = {
-    ...payload,
-    passId: generateMockPassId(payload.studentNumber),
+    registrationId: crypto.randomUUID(),
     registeredAt: new Date().toISOString(),
-    status: "CONFIRMED",
-    eventCode: EVENT_CONFIG.eventCode,
+    status: "awaiting_payment",
+    confirmationEmailStatus: "pending",
+    fullName: payload.fullName,
+    studentNumber: payload.studentNumber,
+    email: payload.email,
+    phone: payload.phone,
+    branch: payload.branch,
+    year: payload.year,
+    gender: payload.gender,
+    residence: payload.residence as RegistrationRecord["residence"],
   };
 
   writeMockStore([record, ...existing]);
@@ -115,45 +303,32 @@ async function submitToMockAdapter(
   return {
     success: true,
     mode: "mock",
-    message:
-      "Registration confirmed in local mock mode. Set NEXT_PUBLIC_API_BASE_URL when the backend API goes live.",
+    message: "Registration created successfully (mock mode).",
     data: record,
   };
 }
 
-/**
- * Live backend adapter.
- * Adjust the payload keys or response mapping here when the backend team
- * connects the final endpoint.
- */
 async function submitToLiveApi(
   payload: RegistrationPayload
 ): Promise<RegistrationResult> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), API_CONFIG.timeoutMs);
-
   try {
-    const endpoint = `${API_CONFIG.baseUrl}${API_CONFIG.registerPath}`;
-    const response = await fetch(endpoint, {
+    const response = await fetch(API_CONFIG.registerPath, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
       body: JSON.stringify({
-        eventCode: EVENT_CONFIG.eventCode,
-        fullName: payload.fullName,
-        studentNumber: payload.studentNumber,
-        collegeEmail: payload.email,
-        email: payload.email,
-        phone: payload.phone,
+        full_name: payload.fullName,
+        student_number: payload.studentNumber,
+        college_email: payload.email,
+        phone_number: payload.phone,
         branch: payload.branch,
-        year: payload.year,
-        section: payload.section,
-        teamName: payload.teamName || undefined,
-        motivation: payload.motivation,
+        gender: payload.gender,
+        residence: payload.residence,
+        verification_session_id: payload.verificationSessionId,
       }),
-      signal: controller.signal,
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
     });
 
     const json = (await response.json().catch(() => ({}))) as Record<
@@ -162,62 +337,53 @@ async function submitToLiveApi(
     >;
 
     if (!response.ok) {
+      const parsed = parseDrfErrors(json);
       const code: RegistrationErrorResponse["code"] =
         response.status === 409
-          ? "DUPLICATE_EMAIL"
-          : response.status === 400 || response.status === 422
-            ? "VALIDATION_ERROR"
-            : "SERVER_ERROR";
+          ? "CONFLICT"
+          : response.status === 403
+            ? "UNVERIFIED_SESSION"
+            : response.status === 410
+              ? "EXPIRED_SESSION"
+              : response.status === 429
+                ? "RATE_LIMITED"
+                : response.status === 400
+                  ? "VALIDATION_ERROR"
+                  : "SERVER_ERROR";
 
       return {
         success: false,
         code,
-        message:
-          (typeof json.message === "string" && json.message) ||
-          (typeof json.error === "string" && json.error) ||
-          `Registration failed with status ${response.status}.`,
-        fieldErrors:
-          (json.fieldErrors as RegistrationErrorResponse["fieldErrors"]) ||
-          undefined,
+        message: parsed.message,
+        fieldErrors: parsed.fieldErrors,
       };
     }
 
-    const rawData =
-      (json.data as Record<string, unknown> | undefined) ?? json;
-
     const record: RegistrationRecord = {
-      fullName: String(rawData.fullName ?? payload.fullName),
-      studentNumber: String(rawData.studentNumber ?? payload.studentNumber),
-      email: String(rawData.collegeEmail ?? rawData.email ?? payload.email),
-      phone: String(rawData.phone ?? payload.phone),
-      branch: String(rawData.branch ?? payload.branch),
-      year: FIXED_ELIGIBLE_YEAR,
-      section: String(rawData.section ?? payload.section),
-      teamName: String(rawData.teamName ?? payload.teamName ?? ""),
-      motivation: String(rawData.motivation ?? payload.motivation),
-      passId: String(
-        rawData.passId ??
-          rawData.id ??
-          generateMockPassId(payload.studentNumber)
+      registrationId: String(json.registration_id ?? ""),
+      registeredAt: String(json.registered_at ?? new Date().toISOString()),
+      status: String(json.status ?? "awaiting_payment"),
+      confirmationEmailStatus: String(
+        json.confirmation_email_status ?? "pending"
       ),
-      registeredAt: String(rawData.registeredAt ?? new Date().toISOString()),
-      status:
-        rawData.status === "PENDING_VERIFICATION"
-          ? "PENDING_VERIFICATION"
-          : "CONFIRMED",
-      eventCode: String(rawData.eventCode ?? EVENT_CONFIG.eventCode),
+      fullName: payload.fullName,
+      studentNumber: payload.studentNumber,
+      email: payload.email,
+      phone: payload.phone,
+      branch: payload.branch,
+      year: payload.year,
+      gender: payload.gender,
+      residence: payload.residence as RegistrationRecord["residence"],
     };
 
     return {
       success: true,
       mode: "live",
-      message:
-        (typeof json.message === "string" && json.message) ||
-        "Registration confirmed!",
+      message: String(json.detail ?? "Registration created successfully."),
       data: record,
     };
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
       return {
         success: false,
         code: "TIMEOUT",
@@ -229,10 +395,8 @@ async function submitToLiveApi(
       success: false,
       code: "NETWORK_ERROR",
       message:
-        "Unable to reach the registration server. Check your connection or API URL.",
+        "Unable to reach the registration server. Please check your connection.",
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
