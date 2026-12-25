@@ -6,7 +6,7 @@ export function HighlightsSection() {
     <section
       id="highlights"
       aria-labelledby="highlights-heading"
-      className="pt-2"
+      className="scroll-mt-24 pt-2"
     >
       <RevealOnScroll>
         <div className="mb-7">
