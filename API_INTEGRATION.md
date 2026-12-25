@@ -1,40 +1,25 @@
-# CCC Nimbus 3.0 — Backend & Design Handoff
+# NIMBUS 3.0 — Frontend ↔ Django Backend Integration
 
-## 1. Plugging in the Backend API (When Ready)
+The frontend is wired to the Django REST Framework API inside `Backend/` via Next.js server-side proxy routes (`src/app/api/*`), which avoids browser CORS issues and enforces required trailing slashes.
 
-1. Copy `.env.example` to `.env.local`:
-   ```bash
-   cp .env.example .env.local
-   ```
-2. Set your backend base URL and endpoint path:
-   ```env
-   NEXT_PUBLIC_API_BASE_URL=https://your-backend-url.com
-   NEXT_PUBLIC_API_REGISTER_PATH=/api/v1/registrations
-   ```
-3. Restart `npm run dev`.
+## 1. Environment Setup (`.env.local`)
 
-### Expected Request Payload (`POST`)
-Sent from `src/lib/api/registration.ts` (`submitToLiveApi`):
-```json
-{
-  "eventCode": "CCC-NMB-3.0",
-  "fullName": "Aarav Sharma",
-  "studentNumber": "2610042",
-  "collegeEmail": "aarav2610042@akgec.ac.in",
-  "email": "aarav2610042@akgec.ac.in",
-  "phone": "9876543210",
-  "branch": "CSE",
-  "year": "1st Year",
-  "section": "CS-2",
-  "teamName": "k8s-breakers",
-  "motivation": "Building self-hosted Kubernetes clusters and automating deployment pipelines."
-}
+Copy `.env.example` to `.env.local`:
+```env
+BACKEND_API_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_USE_MOCK_API=false
 ```
-Also calls `POST /api/otp/generate-email` (`{ fullName, studentNumber }`) in live mode with automatic local fallback (`<firstName><studentNumber>@akgec.ac.in`).
+If your Django backend is deployed (e.g., Render/Railway/VPS), set `BACKEND_API_URL` to that base URL (no trailing slash).
 
----
+## 2. Wired Backend Endpoints
 
-## 2. Customizing Copy & Theme
+| Frontend Proxy Route | Django Target | Purpose |
+|---|---|---|
+| `POST /api/email-verifications` | `POST /api/email-verifications/` | Sends 6-digit OTP to `@akgec.ac.in` email (`verification_session_id`) |
+| `POST /api/email-verifications/resend` | `POST /api/email-verifications/resend/` | Resends OTP (60s cooldown) |
+| `POST /api/email-verifications/verify` | `POST /api/email-verifications/verify/` | Verifies 6-digit OTP |
+| `POST /api/registrations` | `POST /api/registrations/` | Creates registration (`registration_id`, `status: awaiting_payment`) |
 
-- **Design Tokens**: `src/app/globals.css` (`:root` variables)
-- **Event Copy, Highlights, FAQs & Branches**: `src/config/event.ts`
+## 3. Registration Gate Reminder
+
+As documented in `Backend/API_DOCUMENTATION.md`, Django blocks all OTP and registration calls with `409 Conflict` until an administrator enables the singleton **Registration availability** record at `/admin/registrations/registrationavailability/` (`is_registration_enabled = True`, valid `opens_at` and `closes_at`).
