@@ -21,6 +21,23 @@ interface Triangle {
   r2: number;
 }
 
+interface EdgeSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  mx: number;
+  my: number;
+  focalGlow: number;
+}
+
+interface SignalPulse {
+  edgeIdx: number;
+  progress: number;
+  speed: number;
+  reverse: boolean;
+}
+
 function circumcircle(
   ax: number,
   ay: number,
@@ -43,10 +60,6 @@ function circumcircle(
   return { cx: ux, cy: uy, r2 };
 }
 
-/**
- * Computes Delaunay triangles via Bowyer-Watson so we can draw the dual
- * Voronoi cellular web (3-way polygonal junctions, zero vertex dots).
- */
 function computeDelaunay(
   points: { x: number; y: number }[],
   width: number,
@@ -131,9 +144,9 @@ function computeDelaunay(
 }
 
 /**
- * Pure pitch-black (#000000) background with an animated Voronoi cellular mesh
- * matching the senior's Figma reference: deep cobalt edges in dark regions and
- * a crisp cyan focal glow behind the center hero/portal.
+ * Pure pitch-black (#000000) background with an animated Voronoi cellular mesh,
+ * gentle node drift, pointer illumination, and subtle cyan signal pulses
+ * traveling along active mesh edges.
  */
 export function MeshBackground() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -152,6 +165,7 @@ export function MeshBackground() {
     let height = 0;
     let dpr = 1;
     let seeds: SeedPoint[] = [];
+    let pulses: SignalPulse[] = [];
     let animationId = 0;
     const pointer = { x: -9999, y: -9999, active: false };
 
@@ -172,12 +186,19 @@ export function MeshBackground() {
             y: baseY,
             baseX,
             baseY,
-            vx: (Math.random() - 0.5) * 0.18,
-            vy: (Math.random() - 0.5) * 0.18,
+            vx: (Math.random() - 0.5) * 0.28,
+            vy: (Math.random() - 0.5) * 0.28,
             phase: Math.random() * Math.PI * 2,
           });
         }
       }
+
+      pulses = Array.from({ length: 18 }, (_, idx) => ({
+        edgeIdx: idx * 7,
+        progress: Math.random(),
+        speed: 0.008 + Math.random() * 0.012,
+        reverse: Math.random() > 0.5,
+      }));
     };
 
     const resize = () => {
@@ -213,22 +234,22 @@ export function MeshBackground() {
 
       for (const s of seeds) {
         if (!prefersReducedMotion) {
-          s.x += s.vx + Math.sin(time * 0.00045 + s.phase) * 0.1;
-          s.y += s.vy + Math.cos(time * 0.0004 + s.phase) * 0.1;
-          s.x += (s.baseX - s.x) * 0.006;
-          s.y += (s.baseY - s.y) * 0.006;
+          s.x += s.vx + Math.sin(time * 0.00075 + s.phase) * 0.16;
+          s.y += s.vy + Math.cos(time * 0.0007 + s.phase) * 0.16;
+          s.x += (s.baseX - s.x) * 0.008;
+          s.y += (s.baseY - s.y) * 0.008;
         }
       }
 
       const triangles = computeDelaunay(seeds, width, height);
 
-      // Map shared triangle edges so we connect adjacent circumcenters (Voronoi edges)
       const edgeMap = new Map<string, number>();
-      const focalX = width * 0.46;
-      const focalY = height * 0.36;
-      const focalRadius = Math.min(width, height) * 0.52;
-      const pulse = 0.9 + Math.sin(time * 0.0012) * 0.1;
+      const focalX = width * (0.46 + Math.sin(time * 0.00035) * 0.04);
+      const focalY = height * (0.36 + Math.cos(time * 0.0003) * 0.04);
+      const focalRadius = Math.min(width, height) * 0.56;
+      const pulse = 0.88 + Math.sin(time * 0.0014) * 0.12;
 
+      const visibleEdges: EdgeSegment[] = [];
       ctx.lineWidth = 1;
 
       for (let ti = 0; ti < triangles.length; ti++) {
@@ -249,10 +270,10 @@ export function MeshBackground() {
 
           const o = triangles[otherIdx];
           if (
-            (t.cx < -150 && o.cx < -150) ||
-            (t.cx > width + 150 && o.cx > width + 150) ||
-            (t.cy < -150 && o.cy < -150) ||
-            (t.cy > height + 150 && o.cy > height + 150)
+            (t.cx < -120 && o.cx < -120) ||
+            (t.cx > width + 120 && o.cx > width + 120) ||
+            (t.cy < -120 && o.cy < -120) ||
+            (t.cy > height + 120 && o.cy > height + 120)
           ) {
             continue;
           }
@@ -266,12 +287,11 @@ export function MeshBackground() {
           let pointerGlow = 0;
           if (pointer.active) {
             const dp = Math.hypot(mx - pointer.x, my - pointer.y);
-            if (dp < 190) {
-              pointerGlow = (1 - dp / 190) * 0.55;
+            if (dp < 210) {
+              pointerGlow = (1 - dp / 210) * 0.65;
             }
           }
 
-          // Edge fade towards outer corners so perimeter stays pure dark black
           const edgeDistX = Math.min(mx, width - mx) / (width * 0.22);
           const edgeDistY = Math.min(my, height - my) / (height * 0.22);
           const vignette = Math.max(
@@ -279,19 +299,63 @@ export function MeshBackground() {
             Math.min(1, Math.min(edgeDistX, edgeDistY))
           );
 
-          const intensity = Math.min(1, focalGlow * 0.92 * pulse + pointerGlow);
-          const r = Math.round(22 + intensity * 68);
-          const g = Math.round(52 + intensity * 168);
+          const intensity = Math.min(1, focalGlow * 0.94 * pulse + pointerGlow);
+          const r = Math.round(22 + intensity * 72);
+          const g = Math.round(52 + intensity * 172);
           const b = Math.round(108 + intensity * 147);
-          const alpha = Math.min(
-            0.78,
-            (0.2 + intensity * 0.56) * vignette
-          );
+          const alpha = Math.min(0.8, (0.2 + intensity * 0.58) * vignette);
 
           ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.moveTo(t.cx, t.cy);
           ctx.lineTo(o.cx, o.cy);
+          ctx.stroke();
+
+          if (focalGlow > 0.22) {
+            visibleEdges.push({
+              x1: t.cx,
+              y1: t.cy,
+              x2: o.cx,
+              y2: o.cy,
+              mx,
+              my,
+              focalGlow,
+            });
+          }
+        }
+      }
+
+      // Draw subtle glowing cyan pulses gliding along active Voronoi edges
+      if (!prefersReducedMotion && visibleEdges.length > 0) {
+        ctx.lineWidth = 1.6;
+        for (const sig of pulses) {
+          sig.progress += sig.speed;
+          if (sig.progress >= 1) {
+            sig.progress = 0;
+            sig.edgeIdx = Math.floor(Math.random() * visibleEdges.length);
+            sig.reverse = Math.random() > 0.5;
+          }
+
+          const edge = visibleEdges[sig.edgeIdx % visibleEdges.length];
+          const t0 = sig.reverse ? 1 - sig.progress : sig.progress;
+          const tail = sig.reverse
+            ? Math.min(1, t0 + 0.38)
+            : Math.max(0, t0 - 0.38);
+
+          const sx = edge.x1 + (edge.x2 - edge.x1) * tail;
+          const sy = edge.y1 + (edge.y2 - edge.y1) * tail;
+          const ex = edge.x1 + (edge.x2 - edge.x1) * t0;
+          const ey = edge.y1 + (edge.y2 - edge.y1) * t0;
+
+          const grad = ctx.createLinearGradient(sx, sy, ex, ey);
+          const peakAlpha = Math.sin(sig.progress * Math.PI) * 0.85;
+          grad.addColorStop(0, "rgba(46, 184, 255, 0)");
+          grad.addColorStop(1, `rgba(125, 224, 255, ${peakAlpha.toFixed(3)})`);
+
+          ctx.strokeStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
           ctx.stroke();
         }
       }
