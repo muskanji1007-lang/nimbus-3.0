@@ -89,10 +89,27 @@ response examples, field validation, status codes, and rate-limit defaults.
 
 ## Email
 
-The development console backend prints OTP emails to the local console. In
-production, the console backend is rejected when `DEBUG=False`; configure a
-production SMTP backend with credentials and TLS/SSL. The OTP is not included
-in API responses or database plaintext.
+Local development continues to use Django's console email backend. It prints
+the email body, including the OTP, to the local terminal; it is rejected when
+`DEBUG=False`.
+
+For the Render production service, use Brevo's HTTPS transactional API through
+Django Anymail, not SMTP. Configure these Render environment variables:
+
+- `DEBUG=False`
+- `EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`
+- `BREVO_API_KEY` with a Brevo v3 API key (not an SMTP key)
+- `DEFAULT_FROM_EMAIL` with a sender address verified in Brevo
+
+The API key is read from the environment and is not stored in source control.
+`EMAIL_TIMEOUT` defaults to 10 seconds and bounds the Anymail HTTPS request.
+Anymail API request debugging is explicitly disabled so OTP message bodies and
+provider responses are not printed by the email backend. Provider rejections
+and request failures are returned to the API as a generic `503` response.
+Successful API submission means Brevo accepted the message for processing; it
+does not guarantee inbox delivery. Brevo can report some delivery issues after
+accepting a message, and this backend does not currently process delivery
+webhooks.
 
 Final registration confirmation emails are intentionally disabled. The
 backend has no payment processor or trusted payment-verification mechanism;

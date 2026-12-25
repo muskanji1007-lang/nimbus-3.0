@@ -7,6 +7,7 @@ from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 
+from anymail.exceptions import AnymailAPIError
 from django.contrib.auth.hashers import make_password
 from django.contrib.admin.sites import AdminSite
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -16,9 +17,11 @@ from django.db import close_old_connections
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone as django_timezone
+from requests.exceptions import ConnectionError as RequestConnectionError
 from rest_framework.test import APIClient
 
 from config.email import (
+    BREVO_EMAIL_BACKEND,
     CONSOLE_EMAIL_BACKEND,
     SMTP_EMAIL_BACKEND,
     validate_email_backend_configuration,
@@ -252,6 +255,20 @@ class RegistrationAvailabilityTests(TestCase):
 
 
 class EmailBackendConfigurationTests(TestCase):
+    @staticmethod
+    def validate_brevo_configuration(api_key, sender):
+        validate_email_backend_configuration(
+            debug=False,
+            backend=BREVO_EMAIL_BACKEND,
+            host="",
+            username="",
+            password="",
+            use_tls=False,
+            use_ssl=False,
+            brevo_api_key=api_key,
+            default_from_email=sender,
+        )
+
     def test_console_backend_is_allowed_in_development(self):
         validate_email_backend_configuration(
             debug=True,
@@ -318,6 +335,44 @@ class EmailBackendConfigurationTests(TestCase):
             use_ssl=False,
         )
 
+    def test_production_brevo_requires_api_key_and_sender(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "Production Brevo requires: BREVO_API_KEY, DEFAULT_FROM_EMAIL",
+        ):
+            self.validate_brevo_configuration("", "")
+
+    def test_production_brevo_rejects_local_sender(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "valid, non-local DEFAULT_FROM_EMAIL",
+        ):
+            self.validate_brevo_configuration(
+                "test-api-key",
+                "webmaster@localhost",
+            )
+
+    def test_valid_production_brevo_configuration_is_allowed(self):
+        self.validate_brevo_configuration(
+            "test-api-key",
+            "NIMBUS <nimbus@example.test>",
+        )
+
+    def test_unknown_production_email_backend_is_rejected(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "Unsupported production email backend",
+        ):
+            validate_email_backend_configuration(
+                debug=False,
+                backend="unknown.email.Backend",
+                host="",
+                username="",
+                password="",
+                use_tls=False,
+                use_ssl=False,
+            )
+
 
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -371,6 +426,74 @@ class EmailVerificationAPITests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn(otp, mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].to, ["participant@akgec.ac.in"])
+
+    @patch(
+        "apps.registrations.services.email.EmailMultiAlternatives.send",
+        return_value=1,
+    )
+    def test_accepted_email_submission_returns_202(self, send_email):
+        response = self.client.post(
+            self.request_url,
+            {"email": "participant@akgec.ac.in"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertIn("accepted for delivery", response.data["detail"])
+        self.assertNotIn("otp", response.data)
+        send_email.assert_called_once()
+
+    @patch(
+        "apps.registrations.services.email.EmailMultiAlternatives.send",
+        side_effect=AnymailAPIError("sensitive provider response"),
+    )
+    def test_provider_rejection_returns_generic_503(self, send_email):
+        with patch(
+            "apps.registrations.services.verification.generate_otp",
+            return_value="012345",
+        ):
+            response = self.client.post(
+                self.request_url,
+                {"email": "participant@akgec.ac.in"},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.data,
+            {
+                "detail": (
+                    "Verification email could not be sent. "
+                    "Please try again later."
+                )
+            },
+        )
+        self.assertNotIn(
+            "sensitive provider response",
+            response.content.decode(),
+        )
+        self.assertNotIn("012345", response.content.decode())
+        self.assertEqual(EmailVerificationChallenge.objects.count(), 0)
+        send_email.assert_called_once()
+
+    @patch(
+        "apps.registrations.services.email.EmailMultiAlternatives.send",
+        side_effect=RequestConnectionError("sensitive transport details"),
+    )
+    def test_transport_failure_returns_generic_503(self, send_email):
+        response = self.client.post(
+            self.request_url,
+            {"email": "participant@akgec.ac.in"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(
+            "sensitive transport details",
+            response.content.decode(),
+        )
+        self.assertEqual(EmailVerificationChallenge.objects.count(), 0)
+        send_email.assert_called_once()
 
     def test_console_backend_sends_email_to_development_output(self):
         with override_settings(

@@ -2,5 +2,6 @@ Django
 djangorestframework
 django-environ
 django-cors-headers
+django-anymail>=15.3,<16
 psycopg[binary]
 gunicorn

@@ -61,7 +61,7 @@ class RequestOTPView(OTPAPIView):
             {
                 "detail": (
                     "If the address can receive email, "
-                    "a verification code has been sent."
+                    "a verification message has been accepted for delivery."
                 ),
                 "verification_session_id": str(challenge.session_id),
                 "expires_at": challenge.expires_at,
@@ -88,7 +88,10 @@ class ResendOTPView(OTPAPIView):
 
         return Response(
             {
-                "detail": "A new verification code has been sent.",
+                "detail": (
+                    "A new verification message has been "
+                    "accepted for delivery."
+                ),
                 "verification_session_id": str(challenge.session_id),
                 "expires_at": challenge.expires_at,
             },

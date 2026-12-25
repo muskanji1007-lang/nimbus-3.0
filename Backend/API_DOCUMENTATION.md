@@ -62,14 +62,17 @@ Lookalike domains and other email domains are rejected.
 
 ```json
 {
-  "detail": "If the address can receive email, a verification code has been sent.",
+  "detail": "If the address can receive email, a verification message has been accepted for delivery.",
   "verification_session_id": "<uuid>",
   "expires_at": "<ISO-8601 datetime>"
 }
 ```
 
-The OTP is emailed and is never included in an API response. The session UUID
-is required for resend, verification, and registration. A new request for the
+The email provider must accept the message before this success response is
+returned. This does not guarantee inbox delivery. Provider rejection or a
+transport failure returns the generic `503` response described below. The OTP
+is emailed and is never included in an API response. The session UUID is
+required for resend, verification, and registration. A new request for the
 same normalized email is subject to the cooldown and invalidates prior
 unverified, unconsumed challenges for that address.
 
@@ -97,7 +100,7 @@ cooldown. There is no separate per-session resend-count maximum.
 
 ```json
 {
-  "detail": "A new verification code has been sent.",
+  "detail": "A new verification message has been accepted for delivery.",
   "verification_session_id": "<same-session-uuid>",
   "expires_at": "<updated-ISO-8601-datetime>"
 }
@@ -203,7 +206,7 @@ Service errors use `{"detail": "..."}`.
 | `409` | Registration unavailable, session already verified/consumed, or duplicate email/student number |
 | `410` | OTP or verified session expired |
 | `429` | Endpoint throttle, resend cooldown, or OTP attempt limit |
-| `503` | Verification email could not be sent |
+| `503` | The email provider rejected the send or the HTTPS request failed; the API returns a generic message without provider details |
 
 Malformed UUIDs and OTPs return serializer validation errors (`400`). Expired
 and consumed sessions are not reusable.
@@ -225,6 +228,26 @@ resends, and registrations check the gate. This also serializes OTP requests
 so simultaneous requests for the same email cannot bypass the cooldown.
 DRF throttling uses Django's configured cache; deployments with multiple
 workers should use a shared cache for consistent rate limits.
+
+## Email delivery configuration
+
+Local development uses Django's console email backend. It prints the email,
+including the OTP, to the local terminal and must not be used in production.
+Production must keep `DEBUG=False` and configure Brevo's HTTPS transactional
+API through Django Anymail:
+
+- `EMAIL_BACKEND=anymail.backends.brevo.EmailBackend`
+- `BREVO_API_KEY` set to a Brevo v3 API key (not an SMTP key)
+- `DEFAULT_FROM_EMAIL` set to a sender address verified in Brevo
+- `EMAIL_TIMEOUT` optionally sets the HTTPS request timeout; the default is
+  10 seconds
+
+The backend disables Anymail API request debugging. API keys, OTPs, provider
+response bodies, and message contents are not returned in API errors or
+written to application logs. A successful response indicates provider
+acceptance for processing, not confirmed inbox delivery. Brevo may report some
+delivery issues after API acceptance; delivery webhooks are not implemented.
+Provider rejection and transport errors return a generic `503`.
 
 ## Data and payment safeguards
 

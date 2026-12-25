@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "corsheaders",
+    "anymail",
     "apps.events.apps.EventsConfig",
     "apps.registrations.apps.RegistrationsConfig",
 ]
@@ -94,6 +95,12 @@ DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL",
     default="webmaster@localhost",
 )
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+ANYMAIL = {
+    "BREVO_API_KEY": BREVO_API_KEY,
+    "REQUESTS_TIMEOUT": EMAIL_TIMEOUT,
+    "DEBUG_API_REQUESTS": False,
+}
 
 OTP_EXPIRY_SECONDS = env.int("OTP_EXPIRY_SECONDS", default=300)
 OTP_RESEND_COOLDOWN_SECONDS = env.int(
@@ -113,6 +120,8 @@ validate_email_backend_configuration(
     password=EMAIL_HOST_PASSWORD,
     use_tls=EMAIL_USE_TLS,
     use_ssl=EMAIL_USE_SSL,
+    brevo_api_key=BREVO_API_KEY,
+    default_from_email=DEFAULT_FROM_EMAIL,
 )
 
 if min(OTP_EXPIRY_SECONDS, OTP_RESEND_COOLDOWN_SECONDS, OTP_MAX_ATTEMPTS) <= 0:
