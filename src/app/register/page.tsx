@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Mail, MapPin } from "lucide-react";
 import { Footer } from "@/components/Footer";
+import { HoverLetters } from "@/components/HoverLetters";
 import { MeshBackground } from "@/components/MeshBackground";
 import { Navbar } from "@/components/Navbar";
 import { RegisterCard } from "@/components/RegisterCard";
@@ -33,8 +34,8 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <h1 className="font-display bg-gradient-to-r from-white via-[#cbe9ff] to-[#2eb8ff] bg-clip-text text-4xl font-black tracking-wider text-transparent sm:text-5xl">
-                {EVENT_CONFIG.eventName}
+              <h1 className="font-display animate-title-glow text-4xl font-black tracking-wider sm:text-5xl">
+                <HoverLetters text={EVENT_CONFIG.eventName} variant="hero" />
               </h1>
               <p className="mt-3 text-xs font-semibold tracking-[0.22em] text-[#f3f6fa]">
                 {EVENT_CONFIG.tagline}
