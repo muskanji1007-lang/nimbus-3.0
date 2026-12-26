@@ -1,29 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  /* NIMBUS 3.0 — Pure Black + Subtle Ink Cards + Electric Sky Accent */
+  /* NIMBUS 3.0 — Pure Black + Smoked Obsidian Glass + Platinum-Ice Highlights */
   --bg-canvas: #000000;
-  --bg-card: rgba(9, 13, 21, 0.88);
-  --bg-input: #0c111b;
+  --bg-card: rgba(10, 12, 16, 0.78);
+  --bg-input: rgba(255, 255, 255, 0.03);
 
-  --border-card: rgba(255, 255, 255, 0.08);
-  --border-focus: #38bdf8;
+  --border-card: rgba(255, 255, 255, 0.1);
+  --border-hover: rgba(255, 255, 255, 0.22);
 
-  --accent-sky: #2eb8ff;
-  --accent-sky-hover: #56c7ff;
-  --accent-ink: #03101c;
-
-  --text-primary: #f3f6fa;
-  --text-secondary: #8e9bb0;
-  --text-muted: #58657a;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
 }
 
 @theme inline {
   --color-background: var(--bg-canvas);
   --color-foreground: var(--text-primary);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-orbitron);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-display: var(--font-display);
 }
 
 html {
@@ -34,27 +30,49 @@ html {
 body {
   background-color: #000000;
   color: var(--text-primary);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
 }
 
 .font-display {
-  font-family: var(--font-orbitron), var(--font-geist-sans), sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
 }
 
-.figma-card {
-  background-color: var(--bg-card);
+/* Smoked glass surface with top specular hairline */
+.glass-surface {
+  background: linear-gradient(
+    180deg,
+    rgba(18, 21, 28, 0.8) 0%,
+    rgba(8, 10, 14, 0.86) 100%
+  );
   border: 1px solid var(--border-card);
-  backdrop-filter: blur(14px);
+  box-shadow:
+    0 24px 48px -24px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(16px);
 }
 
-/* Per-letter outline & cyan glow hover matching CCC EVENTS heading (stationary) */
+.glass-surface-hover {
+  transition:
+    border-color 0.28s ease,
+    box-shadow 0.28s ease,
+    background 0.28s ease;
+}
+
+.glass-surface-hover:hover {
+  border-color: rgba(186, 230, 253, 0.28);
+  box-shadow:
+    0 24px 48px -20px rgba(0, 0, 0, 0.9),
+    0 0 28px -12px rgba(147, 197, 253, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Stationary per-letter outline & subtle ice-silver glow hover */
 .hover-letter-hero {
   display: inline-block;
-  color: #f8fbff;
+  color: #f4f4f5;
   paint-order: stroke fill;
-  -webkit-text-stroke: 1.4px rgba(56, 189, 248, 0.45);
-  filter: drop-shadow(0 0 8px rgba(46, 184, 255, 0.18));
+  -webkit-text-stroke: 1.1px rgba(255, 255, 255, 0.28);
   transition:
     -webkit-text-stroke-color 0.25s ease,
     -webkit-text-stroke-width 0.25s ease,
@@ -64,9 +82,9 @@ body {
 
 .hover-letter-hero:hover {
   color: #ffffff;
-  -webkit-text-stroke: 2.4px rgba(56, 189, 248, 0.98);
-  filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.78))
-    drop-shadow(0 0 16px rgba(46, 184, 255, 0.52));
+  -webkit-text-stroke: 2px rgba(186, 230, 253, 0.95);
+  filter: drop-shadow(0 0 8px rgba(186, 230, 253, 0.55))
+    drop-shadow(0 0 18px rgba(96, 165, 250, 0.35));
 }
 
 .hover-letter-heading {
@@ -77,11 +95,11 @@ body {
 }
 
 .hover-letter-heading:hover {
-  color: #7dd3fc;
-  filter: drop-shadow(0 0 8px rgba(46, 184, 255, 0.55));
+  color: #e0f2fe;
+  filter: drop-shadow(0 0 8px rgba(186, 230, 253, 0.45));
 }
 
-/* Smooth, refined motion */
+/* Smooth entrance & step animations */
 @keyframes fade-up {
   from {
     opacity: 0;
@@ -101,16 +119,6 @@ body {
   to {
     opacity: 1;
     transform: translateX(0);
-  }
-}
-
-@keyframes title-glow {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 12px rgba(46, 184, 255, 0.14));
-  }
-  50% {
-    filter: drop-shadow(0 0 24px rgba(46, 184, 255, 0.32));
   }
 }
 
@@ -134,10 +142,6 @@ body {
   animation: step-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-title-glow {
-  animation: title-glow 4.5s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .hover-letter-hero,
   .hover-letter-heading {
@@ -148,8 +152,7 @@ body {
   .animate-fade-up-delay-1,
   .animate-fade-up-delay-2,
   .animate-fade-up-delay-3,
-  .animate-step-in,
-  .animate-title-glow {
+  .animate-step-in {
     animation: none;
   }
 }
