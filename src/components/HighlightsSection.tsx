@@ -7,41 +7,42 @@ export function HighlightsSection() {
     <section
       id="highlights"
       aria-labelledby="highlights-heading"
-      className="scroll-mt-24 pt-2"
+      className="scroll-mt-24"
     >
       <RevealOnScroll>
         <div className="mb-7">
-          <p className="text-[11px] font-medium tracking-[0.16em] text-[#2eb8ff]">
-            HIGHLIGHTS
+          <p className="text-xs font-medium tracking-[0.16em] uppercase text-zinc-500">
+            Program Overview
           </p>
           <h2
             id="highlights-heading"
-            className="mt-1 text-2xl font-bold tracking-tight text-[#f3f6fa] sm:text-3xl"
+            className="font-display mt-1.5 text-2xl font-semibold tracking-tight text-zinc-100 sm:text-3xl"
           >
             <HoverLetters text="Event Highlights" variant="heading" />
           </h2>
         </div>
-      </RevealOnScroll>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {EVENT_CONFIG.highlights.map((item, idx) => (
-          <RevealOnScroll key={item.index} delayMs={idx * 85} className="h-full">
-            <div className="figma-card group flex h-full flex-col justify-between rounded-xl p-5 transition duration-300 hover:-translate-y-1.5 hover:border-[#2eb8ff]/40">
-              <div>
-                <span className="inline-block text-xs font-semibold text-[#2eb8ff] transition-transform duration-300 group-hover:translate-x-0.5">
-                  {item.index}
-                </span>
-                <h3 className="mt-2.5 text-base font-semibold text-[#f3f6fa]">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#8e9bb0]">
-                  {item.description}
-                </p>
-              </div>
+        {/* Hairline 2x2 architectural grid instead of 4 generic bento boxes */}
+        <div className="glass-surface grid overflow-hidden rounded-2xl sm:grid-cols-2">
+          {EVENT_CONFIG.highlights.map((item, idx) => (
+            <div
+              key={item.index}
+              className={`group p-6 transition-colors duration-300 hover:bg-white/[0.03] sm:p-7 ${
+                idx >= 2 ? "border-t border-white/[0.08]" : ""
+              } ${idx === 1 ? "border-t border-white/[0.08] sm:border-t-0" : ""} ${
+                idx % 2 === 1 ? "sm:border-l sm:border-white/[0.08]" : ""
+              }`}
+            >
+              <h3 className="text-base font-semibold text-zinc-100 transition-colors group-hover:text-sky-100">
+                {item.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+                {item.description}
+              </p>
             </div>
-          </RevealOnScroll>
-        ))}
-      </div>
+          ))}
+        </div>
+      </RevealOnScroll>
     </section>
   );
 }
