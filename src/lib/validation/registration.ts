@@ -62,6 +62,7 @@ export function sanitizeRegistrationPayload(
     email: (payload.email || generatedEmail).trim().toLowerCase(),
     phone: normalizePhone(payload.phone),
     branch: payload.branch.trim(),
+    section: payload.section.trim().toUpperCase(),
     year: FIXED_ELIGIBLE_YEAR,
     gender: payload.gender.trim(),
     residence: payload.residence,
@@ -117,6 +118,13 @@ export function validateRegistrationField(
       return undefined;
     }
 
+    case "section": {
+      const value = payload.section.trim();
+      if (!value) return "Section is required (e.g., CS-2).";
+      if (value.length > 16) return "Enter a valid section.";
+      return undefined;
+    }
+
     case "year": {
       if (payload.year !== FIXED_ELIGIBLE_YEAR) {
         return "NIMBUS 3.0 is open only for 1st Year students.";
@@ -161,6 +169,7 @@ export function validateRegistrationForm(payload: RegistrationPayload): {
     "email",
     "phone",
     "branch",
+    "section",
     "year",
     "gender",
     "residence",
