@@ -99,6 +99,44 @@ body {
   filter: drop-shadow(0 0 8px rgba(186, 230, 253, 0.45));
 }
 
+/* Enhanced animated glass input container */
+.enhanced-input-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.03);
+  transition:
+    border-color 0.24s ease,
+    background-color 0.24s ease,
+    box-shadow 0.24s ease,
+    transform 0.24s ease;
+}
+
+.enhanced-input-shell:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.enhanced-input-shell:focus-within {
+  border-color: rgba(186, 230, 253, 0.55);
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow:
+    0 0 0 3px rgba(186, 230, 253, 0.08),
+    0 10px 26px -14px rgba(147, 197, 253, 0.35);
+  transform: translateY(-1px);
+}
+
+.enhanced-input-shell--error {
+  border-color: rgba(244, 63, 94, 0.65);
+}
+
+.enhanced-input-shell--error:focus-within {
+  border-color: rgba(251, 113, 133, 0.9);
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.12);
+}
+
 /* Smooth entrance & step animations */
 @keyframes fade-up {
   from {
