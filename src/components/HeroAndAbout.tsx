@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { HoverLetters } from "@/components/HoverLetters";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 import { EVENT_CONFIG } from "@/config/event";
 
@@ -16,9 +17,9 @@ export function HeroAndAbout() {
         <div className="animate-fade-up-delay-1">
           <h1
             id="hero-title"
-            className="font-display animate-title-glow bg-gradient-to-r from-white via-[#cbe9ff] to-[#2eb8ff] bg-clip-text text-5xl font-black tracking-wider text-transparent sm:text-6xl lg:text-[4.5rem] lg:leading-[1.02]"
+            className="font-display animate-title-glow text-5xl font-black tracking-wider sm:text-6xl lg:text-[4.5rem] lg:leading-[1.02]"
           >
-            {EVENT_CONFIG.eventName}
+            <HoverLetters text={EVENT_CONFIG.eventName} variant="hero" />
           </h1>
           <p className="mt-3 text-xs font-semibold tracking-[0.22em] text-[#8e9bb0]">
             {EVENT_CONFIG.tagline}
@@ -90,7 +91,10 @@ export function HeroAndAbout() {
                   id="about-heading"
                   className="text-xl font-semibold leading-snug text-[#f3f6fa] sm:text-2xl"
                 >
-                  {EVENT_CONFIG.about.heading}
+                  <HoverLetters
+                    text={EVENT_CONFIG.about.heading}
+                    variant="heading"
+                  />
                 </h2>
 
                 {EVENT_CONFIG.about.paragraphs.map((paragraph) => (
