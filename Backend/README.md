@@ -157,6 +157,21 @@ or locally from PowerShell in `Backend` using `.venv\Scripts\python.exe`; for
 a local run, provide production settings only through process environment
 variables, never the local `.env`.
 
+For a local **PLAN-only** preflight, run the saved PowerShell script from the
+`Backend` directory:
+
+```powershell
+.\scripts\activate_nimbus_production.ps1
+```
+
+The script securely prompts for the production database URL, Django secret,
+and Brevo key, plus the expected Neon hostname, database name, and sender
+address. It sets `NIMBUS_SKIP_DOTENV=1` only for its child Django process, so
+that process does not inspect or load `Backend/.env`. The script invokes only
+`activate_nimbus_production --plan-only`; it has no APPLY mode and does not
+apply migrations or change registration availability. Review its reported
+target and migration plan before taking any separately authorized action.
+
 Before using the command, inspect the migration plan with:
 
 ```text

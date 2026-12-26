@@ -14,7 +14,7 @@ env = environ.Env(
 )
 
 ENV_FILE = BASE_DIR / ".env"
-if ENV_FILE.exists():
+if os.environ.get("NIMBUS_SKIP_DOTENV") != "1" and ENV_FILE.exists():
     environ.Env.read_env(ENV_FILE)
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
