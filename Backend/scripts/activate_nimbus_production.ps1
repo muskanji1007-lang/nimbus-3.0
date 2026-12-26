@@ -1,3 +1,7 @@
+param(
+    [switch]$Apply
+)
+
 $ErrorActionPreference = 'Stop'
 
 $backendDirectory = Split-Path -Parent $PSScriptRoot
@@ -185,18 +189,42 @@ try {
         throw 'DEFAULT_FROM_EMAIL must use a non-local domain; stopped before Django started.'
     }
 
-    $commandOutput = & $python $managePy activate_nimbus_production --plan-only 2>&1
+    if ($Apply) {
+        $commandOutput = & $python $managePy activate_nimbus_production 2>&1
+    }
+    else {
+        $commandOutput = & $python $managePy activate_nimbus_production --plan-only 2>&1
+    }
     $commandExitCode = $LASTEXITCODE
     $outputText = ($commandOutput | ForEach-Object {
         $_.ToString()
     }) -join [Environment]::NewLine
+
+    $userInfoParts = @()
+    if (-not [string]::IsNullOrEmpty($databaseUri.UserInfo)) {
+        $userInfoParts = $databaseUri.UserInfo.Split(':', 2)
+    }
+    $encodedUsername = ''
+    $encodedPassword = ''
+    if ($userInfoParts.Count -gt 0) {
+        $encodedUsername = $userInfoParts[0]
+    }
+    if ($userInfoParts.Count -gt 1) {
+        $encodedPassword = $userInfoParts[1]
+    }
+    $username = [System.Uri]::UnescapeDataString($encodedUsername)
+    $password = [System.Uri]::UnescapeDataString($encodedPassword)
 
     $sensitiveValues = @(
         [Environment]::GetEnvironmentVariable('DATABASE_URL', 'Process'),
         [Environment]::GetEnvironmentVariable('DJANGO_SECRET_KEY', 'Process'),
         [Environment]::GetEnvironmentVariable('BREVO_API_KEY', 'Process'),
         $databaseUri.UserInfo,
-        [System.Uri]::UnescapeDataString($databaseUri.UserInfo)
+        [System.Uri]::UnescapeDataString($databaseUri.UserInfo),
+        $encodedUsername,
+        $username,
+        $encodedPassword,
+        $password
     )
     foreach ($candidate in $sensitiveValues) {
         if (-not [string]::IsNullOrEmpty($candidate) -and
@@ -215,6 +243,9 @@ try {
         Write-Output $outputText
     }
     if ($commandExitCode -ne 0) {
+        if ($Apply) {
+            throw "APPLY command failed with exit code $commandExitCode; inspect production state before any rerun."
+        }
         throw "PLAN-only command failed with exit code $commandExitCode; no APPLY command was run."
     }
 }
@@ -230,7 +261,8 @@ finally {
     Remove-Variable databaseUrl, databaseUri, actualHost, expectedHost,
         actualDatabase, expectedDatabase, sslModeParameters, sslMode,
         senderAddress, senderDomain, commandOutput, commandExitCode,
-        outputText, sensitiveValues, candidate, previousValues,
+        outputText, userInfoParts, encodedUsername, username,
+        encodedPassword, password, sensitiveValues, candidate, previousValues,
         processVariableNames, managePy, python, backendDirectory `
         -ErrorAction SilentlyContinue
 }
