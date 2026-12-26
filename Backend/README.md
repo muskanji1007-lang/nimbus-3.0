@@ -130,3 +130,63 @@ choice as payment evidence.
 
 Apply migrations only to the intended local database. Do not connect this
 development setup to Neon production when running local migrations or tests.
+
+## Temporary Render production activation
+
+The temporary `activate_nimbus_production` management command is intended to
+run as an authenticated Render one-off job, not through an HTTP endpoint. It
+requires the two non-secret target-confirmation variables
+`NIMBUS_EXPECTED_NEON_HOST` and `NIMBUS_EXPECTED_NEON_DATABASE`. The command
+checks those against Django's parsed `DATABASE_URL`, connects to PostgreSQL,
+and verifies the connected database and `public` schema before reading or
+changing anything. It suppresses connection details.
+
+Before using the command, inspect the migration plan with:
+
+```text
+python manage.py activate_nimbus_production --plan-only
+```
+
+This mode prints migration status and performs the target and data-safety
+checks without applying migrations or changing availability. The command
+refuses pending Event-removal migrations if affected legacy Event,
+registration, or OTP-challenge tables contain rows. If the plan is safe, run
+the command without `--plan-only` as a separate one-off job. It applies
+migrations, verifies the migration graph again, and initializes availability
+only if this same run applies the migration that creates the singleton.
+Consequently, a rerun after activation will not interpret a disabled/empty
+record as a fresh default, even if an administrator cleared both dates.
+Existing configured dates and the manual OFF switch are not overwritten.
+After activation, close registration by setting only
+`is_registration_enabled=False`; leave the dates in place. If the availability
+migration was already applied before this command runs, it refuses to infer
+that an empty/disabled record should be activated; configure it through Django
+Admin instead. The opening time is sampled from the executing process in
+`Asia/Kolkata`; the closing time is 31 January 2027 at 11:59 PM IST.
+
+Render's one-off job API uses the base web service's latest successful build
+and configured environment variables. Render Free services do not support
+Shell access, pre-deploy commands, or one-off jobs. One-off jobs require an
+eligible paid compute plan and are billed while they run. This repository has
+no checked-in `render.yaml`, `Procfile`, or Dockerfile; verify the service's
+root directory and existing build/start commands in the Render Dashboard.
+
+Because a new command must be included in the deployed build, deployment of
+this temporary code requires explicit approval. Create a plan-only job first
+and inspect its logs; then create the apply job. Use Render's authenticated
+Create job API (`POST
+https://api.render.com/v1/services/{SERVICE_ID}/jobs`) with a `startCommand`
+of `python manage.py activate_nimbus_production --plan-only` when the service
+root directory is `Backend`, or
+`cd Backend && python manage.py activate_nimbus_production --plan-only` when
+the root is the repository. Send the second request without `--plan-only`
+only after reviewing the first job's results. Select an eligible paid
+one-off compute plan; Render currently lists `plan-srv-006` as its smallest
+web-service job plan, but verify current availability and billing in Render
+before creating a job. Keep the Render API key in an authenticated local
+environment and never put it, `DATABASE_URL`, or other credentials in source,
+job arguments, or logs.
+
+After successful activation, remove the temporary command and its
+target-confirmation variables in a separately approved cleanup change/deploy.
+Do not expose a database-management HTTP endpoint.
