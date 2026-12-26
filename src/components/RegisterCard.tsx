@@ -1,16 +1,23 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
+  GraduationCap,
+  Hash,
+  Layers,
   Loader2,
+  Mail,
+  Phone,
   Printer,
   RotateCcw,
+  ShieldCheck,
+  User,
 } from "lucide-react";
 import SpecularButton from "@/components/SpecularButton";
 import {
@@ -46,23 +53,16 @@ const INITIAL_FORM: RegistrationPayload = {
   email: "",
   phone: "",
   branch: "",
+  section: "",
   year: FIXED_ELIGIBLE_YEAR,
   gender: "",
   residence: "",
   verificationSessionId: "",
 };
 
-const STEP_1_FIELDS: RegistrationField[] = [
-  "fullName",
-  "studentNumber",
-  "email",
-];
-
-function getFieldClassName(hasError: boolean): string {
-  return `w-full rounded-xl border bg-white/[0.035] px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 transition duration-200 focus:outline-none ${
-    hasError
-      ? "border-rose-500/70 focus:border-rose-400"
-      : "border-white/[0.11] hover:border-white/20 focus:border-sky-200/50 focus:bg-white/[0.055]"
+function getShellClass(hasError: boolean): string {
+  return `enhanced-input-shell group ${
+    hasError ? "enhanced-input-shell--error" : ""
   }`;
 }
 
@@ -78,7 +78,6 @@ function formatResidence(residence: ResidenceType): string {
 }
 
 export function RegisterCard() {
-  const [step, setStep] = useState<1 | 2>(1);
   const [form, setForm] = useState<RegistrationPayload>(INITIAL_FORM);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<
@@ -99,6 +98,29 @@ export function RegisterCard() {
   const [confirmedRecord, setConfirmedRecord] =
     useState<RegistrationRecord | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const branchDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!branchMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        branchDropdownRef.current &&
+        !branchDropdownRef.current.contains(event.target as Node)
+      ) {
+        setBranchMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setBranchMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [branchMenuOpen]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -210,7 +232,7 @@ export function RegisterCard() {
     setOtpNotice(result.detail);
   };
 
-  const handleVerifyOtp = async (advanceOnSuccess = false) => {
+  const handleVerifyOtp = async () => {
     setOtpError(null);
     setOtpNotice(null);
 
@@ -235,51 +257,13 @@ export function RegisterCard() {
     setIsEmailVerified(true);
     setErrors((prev) => ({ ...prev, verificationSessionId: undefined }));
     setOtpNotice(result.detail);
-
-    if (advanceOnSuccess) {
-      setStep(2);
-    }
-  };
-
-  const handleStep1PrimaryAction = async () => {
-    setServerError(null);
-    setOtpError(null);
-
-    if (!otpSent && !isEmailVerified) {
-      await handleSendOtp();
-      return;
-    }
-
-    if (otpSent && !isEmailVerified) {
-      await handleVerifyOtp(true);
-      return;
-    }
-
-    const stepErrors: FieldErrors = {};
-    const stepTouched: Partial<Record<RegistrationField, boolean>> = {};
-
-    for (const field of STEP_1_FIELDS) {
-      stepTouched[field] = true;
-      const err = validateRegistrationField(field, form);
-      if (err) stepErrors[field] = err;
-    }
-
-    setTouched((prev) => ({ ...prev, ...stepTouched }));
-    setErrors((prev) => ({ ...prev, ...stepErrors }));
-
-    if (Object.keys(stepErrors).length === 0) {
-      setStep(2);
-    }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (step === 1) {
-      await handleStep1PrimaryAction();
-      return;
-    }
-
     setServerError(null);
+    setOtpError(null);
+
     const validation = validateRegistrationForm(form);
     if (!validation.isValid) {
       setErrors(validation.errors);
@@ -289,18 +273,21 @@ export function RegisterCard() {
         email: true,
         phone: true,
         branch: true,
+        section: true,
         year: true,
         gender: true,
         residence: true,
         verificationSessionId: true,
       });
 
-      const hasStep1Err =
-        STEP_1_FIELDS.some((f) => validation.errors[f]) ||
-        Boolean(validation.errors.verificationSessionId);
-      if (hasStep1Err) {
-        setStep(1);
+      if (validation.errors.verificationSessionId) {
+        setOtpError(validation.errors.verificationSessionId);
       }
+      return;
+    }
+
+    if (!isEmailVerified) {
+      setOtpError("Verify your @akgec.ac.in email with OTP before submitting.");
       return;
     }
 
@@ -322,12 +309,6 @@ export function RegisterCard() {
         setOtpSent(false);
         setOtp("");
         setForm((prev) => ({ ...prev, verificationSessionId: "" }));
-        setStep(1);
-      } else if (
-        result.fieldErrors &&
-        STEP_1_FIELDS.some((f) => result.fieldErrors?.[f])
-      ) {
-        setStep(1);
       }
       return;
     }
@@ -358,25 +339,35 @@ export function RegisterCard() {
     setOtpError(null);
     setServerError(null);
     setConfirmedRecord(null);
-    setStep(1);
   };
 
   return (
     <aside
       id="register"
       aria-labelledby="register-card-title"
-      className="glass-surface animate-fade-up-delay-1 rounded-2xl p-6 sm:p-8"
+      className="glass-surface glass-surface-hover animate-fade-up-delay-1 rounded-2xl p-6 sm:p-8"
     >
-      {/* Understated Header */}
+      {/* Header */}
       <div className="mb-6 flex items-baseline justify-between gap-4 border-b border-white/[0.08] pb-4">
-        <h2
-          id="register-card-title"
-          className="font-display text-lg font-semibold text-zinc-100"
-        >
-          {confirmedRecord ? "Registration Confirmed" : "Participant Details"}
-        </h2>
-        <span className="text-xs text-zinc-500">
-          {confirmedRecord ? "Complete" : `Step ${step} of 2`}
+        <div>
+          <h2
+            id="register-card-title"
+            className="font-display text-lg font-semibold text-zinc-100"
+          >
+            {confirmedRecord ? "Registration Confirmed" : "Participant Details"}
+          </h2>
+          {!confirmedRecord && (
+            <p className="mt-1 text-xs text-zinc-400">
+              Fill in your details and verify your AKGEC email to register.
+            </p>
+          )}
+        </div>
+        <span className="shrink-0 text-xs text-zinc-500">
+          {confirmedRecord
+            ? "Complete"
+            : isEmailVerified
+              ? "Email Verified"
+              : "1st Year"}
         </span>
       </div>
 
@@ -415,9 +406,22 @@ export function RegisterCard() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-500">Branch &amp; Year</dt>
+              <dt className="text-xs text-zinc-500">Phone</dt>
+              <dd className="mt-0.5 font-mono text-zinc-200">
+                +91 {confirmedRecord.phone}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">Branch &amp; Section</dt>
               <dd className="mt-0.5 text-zinc-200">
-                {confirmedRecord.branch} · {confirmedRecord.year}
+                {confirmedRecord.branch} · {confirmedRecord.section} (
+                {confirmedRecord.year})
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">Gender</dt>
+              <dd className="mt-0.5 text-zinc-200">
+                {confirmedRecord.gender}
               </dd>
             </div>
             <div>
@@ -480,44 +484,50 @@ export function RegisterCard() {
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {serverError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
+              className="animate-step-in flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{serverError}</span>
             </div>
           )}
 
-          {step === 1 ? (
-            <div key="step-1" className="animate-step-in space-y-4">
-              <div>
-                <label
-                  htmlFor="fullName"
-                  className="mb-1.5 block text-xs font-medium text-zinc-300"
-                >
-                  Full Name
-                </label>
+          {/* Group 1: Identity & Email Verification */}
+          <div className="animate-fade-up space-y-4">
+            {/* Full Name */}
+            <div>
+              <label
+                htmlFor="fullName"
+                className="mb-1.5 block text-xs font-medium text-zinc-300"
+              >
+                Full Name
+              </label>
+              <div className={getShellClass(Boolean(errors.fullName))}>
+                <User className="ml-3.5 h-4 w-4 shrink-0 text-zinc-500 transition-colors duration-200 group-focus-within:text-sky-200" />
                 <input
                   id="fullName"
                   name="fullName"
                   type="text"
                   autoComplete="name"
-                  placeholder="Enter your name"
+                  placeholder="Enter your full name"
                   value={form.fullName}
                   onChange={(e) => updateField("fullName", e.target.value)}
                   onBlur={() => handleBlur("fullName")}
-                  className={getFieldClassName(Boolean(errors.fullName))}
+                  className="w-full bg-transparent px-3 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
                 />
-                {errors.fullName && (
-                  <p className="mt-1 text-[11px] text-rose-400">
-                    {errors.fullName}
-                  </p>
-                )}
               </div>
+              {errors.fullName && (
+                <p className="mt-1 text-[11px] text-rose-400">
+                  {errors.fullName}
+                </p>
+              )}
+            </div>
 
+            {/* Student Number + Phone Number */}
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="studentNumber"
@@ -525,18 +535,23 @@ export function RegisterCard() {
                 >
                   Student Number
                 </label>
-                <input
-                  id="studentNumber"
-                  name="studentNumber"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={8}
-                  placeholder="e.g. 25154046"
-                  value={form.studentNumber}
-                  onChange={(e) => updateField("studentNumber", e.target.value)}
-                  onBlur={() => handleBlur("studentNumber")}
-                  className={getFieldClassName(Boolean(errors.studentNumber))}
-                />
+                <div className={getShellClass(Boolean(errors.studentNumber))}>
+                  <Hash className="ml-3.5 h-4 w-4 shrink-0 text-zinc-500 transition-colors duration-200 group-focus-within:text-sky-200" />
+                  <input
+                    id="studentNumber"
+                    name="studentNumber"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    placeholder="e.g. 25154046"
+                    value={form.studentNumber}
+                    onChange={(e) =>
+                      updateField("studentNumber", e.target.value)
+                    }
+                    onBlur={() => handleBlur("studentNumber")}
+                    className="w-full bg-transparent px-3 py-2.5 font-mono text-sm text-zinc-100 placeholder:font-sans placeholder:text-zinc-500 focus:outline-none"
+                  />
+                </div>
                 {errors.studentNumber && (
                   <p className="mt-1 text-[11px] text-rose-400">
                     {errors.studentNumber}
@@ -545,142 +560,15 @@ export function RegisterCard() {
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="email"
-                    className="text-xs font-medium text-zinc-300"
-                  >
-                    College Email
-                  </label>
-                  <span className="text-[11px] text-zinc-500">
-                    {isEmailVerified ? "Verified" : "Auto-filled"}
-                  </span>
-                </div>
-
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  readOnly
-                  value={form.email}
-                  placeholder="Generated @akgec.ac.in email"
-                  className="w-full cursor-default rounded-xl border border-white/[0.08] bg-black/50 px-4 py-2.5 text-sm text-zinc-300 placeholder:text-zinc-600 focus:outline-none"
-                />
-
-                {errors.email && (
-                  <p className="mt-1 text-[11px] text-rose-400">
-                    {errors.email}
-                  </p>
-                )}
-              </div>
-
-              {otpSent && !isEmailVerified && (
-                <div className="animate-step-in space-y-2 rounded-xl border border-white/[0.1] bg-white/[0.02] p-3.5">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="otp"
-                      className="text-xs font-medium text-zinc-300"
-                    >
-                      Enter 6-Digit OTP
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleResendOtp}
-                      disabled={isSendingOtp || resendCooldown > 0}
-                      className="text-[11px] font-medium text-zinc-300 transition hover:text-white disabled:cursor-not-allowed disabled:text-zinc-600"
-                    >
-                      {resendCooldown > 0
-                        ? `Resend in ${resendCooldown}s`
-                        : "Resend OTP"}
-                    </button>
-                  </div>
-
-                  <input
-                    id="otp"
-                    name="otp"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="000000"
-                    value={otp}
-                    onChange={(e) => {
-                      setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                      setOtpError(null);
-                    }}
-                    className={`${getFieldClassName(Boolean(otpError))} font-mono tracking-[0.25em]`}
-                  />
-                </div>
-              )}
-
-              {otpNotice && !otpError && (
-                <p className="text-[11px] text-sky-200/90">{otpNotice}</p>
-              )}
-              {otpError && (
-                <p className="text-[11px] text-rose-400">{otpError}</p>
-              )}
-
-              <div className="pt-2">
-                <SpecularButton
-                  type="submit"
-                  size="lg"
-                  radius={12}
-                  tint="#ffffff"
-                  tintOpacity={0.07}
-                  blur={10}
-                  textColor="#fafafa"
-                  lineColor="#bae6fd"
-                  baseColor="#3f3f46"
-                  intensity={1.1}
-                  idleIntensity={0.4}
-                  shineSize={12}
-                  shineFade={36}
-                  thickness={1.2}
-                  glow={1}
-                  disabled={isSendingOtp || isVerifyingOtp}
-                  className="w-full"
-                >
-                  {isSendingOtp ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Sending OTP...</span>
-                    </>
-                  ) : isVerifyingOtp ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Verifying OTP...</span>
-                    </>
-                  ) : !otpSent && !isEmailVerified ? (
-                    <>
-                      <span>Send Verification OTP</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  ) : !isEmailVerified ? (
-                    <>
-                      <span>Verify OTP &amp; Continue</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Continue to Step 2</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
-                </SpecularButton>
-              </div>
-            </div>
-          ) : (
-            <div key="step-2" className="animate-step-in space-y-4">
-              <div>
                 <label
                   htmlFor="phone"
                   className="mb-1.5 block text-xs font-medium text-zinc-300"
                 >
-                  Phone / WhatsApp
+                  Phone Number
                 </label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-xs text-zinc-500">
-                    +91
-                  </span>
+                <div className={getShellClass(Boolean(errors.phone))}>
+                  <Phone className="ml-3.5 h-4 w-4 shrink-0 text-zinc-500 transition-colors duration-200 group-focus-within:text-sky-200" />
+                  <span className="pl-2.5 text-xs text-zinc-500">+91</span>
                   <input
                     id="phone"
                     name="phone"
@@ -690,7 +578,7 @@ export function RegisterCard() {
                     value={form.phone}
                     onChange={(e) => updateField("phone", e.target.value)}
                     onBlur={() => handleBlur("phone")}
-                    className={`${getFieldClassName(Boolean(errors.phone))} pl-12`}
+                    className="w-full bg-transparent px-2.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
                   />
                 </div>
                 {errors.phone && (
@@ -699,185 +587,393 @@ export function RegisterCard() {
                   </p>
                 )}
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="branch"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Branch
-                  </label>
-                  <select
-                    id="branch"
-                    name="branch"
-                    value={form.branch}
-                    onChange={(e) => updateField("branch", e.target.value)}
-                    onBlur={() => handleBlur("branch")}
-                    className={getFieldClassName(Boolean(errors.branch))}
-                  >
-                    <option value="" className="bg-zinc-950 text-zinc-500">
-                      Select Branch
-                    </option>
-                    {BRANCH_OPTIONS.map((branch) => (
-                      <option
-                        key={branch}
-                        value={branch}
-                        className="bg-zinc-950 text-zinc-100"
-                      >
-                        {branch}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.branch && (
-                    <p className="mt-1 text-[11px] text-rose-400">
-                      {errors.branch}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="year"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Year
-                  </label>
-                  <input
-                    id="year"
-                    name="year"
-                    type="text"
-                    readOnly
-                    value={FIXED_ELIGIBLE_YEAR}
-                    className="w-full cursor-default rounded-xl border border-white/[0.08] bg-black/50 px-4 py-2.5 text-sm text-zinc-300 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="gender"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Gender
-                  </label>
-                  <select
-                    id="gender"
-                    name="gender"
-                    value={form.gender}
-                    onChange={(e) => updateField("gender", e.target.value)}
-                    onBlur={() => handleBlur("gender")}
-                    className={getFieldClassName(Boolean(errors.gender))}
-                  >
-                    <option value="" className="bg-zinc-950 text-zinc-500">
-                      Select Gender
-                    </option>
-                    {GENDER_OPTIONS.map((gender) => (
-                      <option
-                        key={gender}
-                        value={gender}
-                        className="bg-zinc-950 text-zinc-100"
-                      >
-                        {gender}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.gender && (
-                    <p className="mt-1 text-[11px] text-rose-400">
-                      {errors.gender}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="residence"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Residence
-                  </label>
-                  <select
-                    id="residence"
-                    name="residence"
-                    value={form.residence}
-                    onChange={(e) =>
-                      updateField(
-                        "residence",
-                        e.target.value as RegistrationPayload["residence"]
-                      )
-                    }
-                    onBlur={() => handleBlur("residence")}
-                    className={getFieldClassName(Boolean(errors.residence))}
-                  >
-                    <option value="" className="bg-zinc-950 text-zinc-500">
-                      Select Residence
-                    </option>
-                    {RESIDENCE_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.value}
-                        value={opt.value}
-                        className="bg-zinc-950 text-zinc-100"
-                      >
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.residence && (
-                    <p className="mt-1 text-[11px] text-rose-400">
-                      {errors.residence}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setServerError(null);
-                    setStep(1);
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+            {/* Auto-generated College Email + Send OTP */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="email"
+                  className="text-xs font-medium text-zinc-300"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Back
-                </button>
-
-                <SpecularButton
-                  type="submit"
-                  size="lg"
-                  radius={12}
-                  tint="#ffffff"
-                  tintOpacity={0.07}
-                  blur={10}
-                  textColor="#fafafa"
-                  lineColor="#bae6fd"
-                  baseColor="#3f3f46"
-                  intensity={1.15}
-                  idleIntensity={0.4}
-                  shineSize={12}
-                  shineFade={36}
-                  thickness={1.2}
-                  glow={1}
-                  disabled={isSubmitting}
-                  className="flex-1"
-                >
-                  {isSubmitting ? (
+                  College Email
+                </label>
+                <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
+                  {isEmailVerified ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Submitting...</span>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-sky-200" />
+                      <span className="text-sky-200">Verified</span>
                     </>
                   ) : (
-                    <>
-                      <span>Submit Registration</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </>
+                    "Auto-filled (@akgec.ac.in)"
                   )}
-                </SpecularButton>
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <div className="flex flex-1 items-center rounded-xl border border-white/[0.08] bg-black/50 transition-colors">
+                  <Mail className="ml-3.5 h-4 w-4 shrink-0 text-zinc-500" />
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    readOnly
+                    value={form.email}
+                    placeholder="Generated @akgec.ac.in email"
+                    className="w-full cursor-default bg-transparent px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
+                  />
+                </div>
+
+                {!isEmailVerified && (
+                  <SpecularButton
+                    type="button"
+                    size="sm"
+                    radius={12}
+                    tint="#ffffff"
+                    tintOpacity={0.07}
+                    blur={10}
+                    textColor="#f4f4f5"
+                    lineColor="#bae6fd"
+                    baseColor="#3f3f46"
+                    intensity={1.05}
+                    idleIntensity={0.35}
+                    disabled={isSendingOtp || !form.email}
+                    onClick={handleSendOtp}
+                    className="shrink-0"
+                  >
+                    {isSendingOtp ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Sending...</span>
+                      </>
+                    ) : otpSent ? (
+                      "Resend OTP"
+                    ) : (
+                      "Send OTP"
+                    )}
+                  </SpecularButton>
+                )}
+              </div>
+
+              {errors.email && (
+                <p className="mt-1 text-[11px] text-rose-400">{errors.email}</p>
+              )}
+            </div>
+
+            {/* Smooth Animated OTP Verification Box */}
+            {otpSent && !isEmailVerified && (
+              <div className="animate-step-in space-y-2.5 rounded-xl border border-white/[0.12] bg-white/[0.025] p-3.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="otp"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-sky-200" />
+                    Enter 6-Digit OTP
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    disabled={isSendingOtp || resendCooldown > 0}
+                    className="text-[11px] font-medium text-zinc-300 transition hover:text-white disabled:cursor-not-allowed disabled:text-zinc-600"
+                  >
+                    {resendCooldown > 0
+                      ? `Resend in ${resendCooldown}s`
+                      : "Resend code"}
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <div
+                    className={`${getShellClass(Boolean(otpError))} flex-1 bg-black/50`}
+                  >
+                    <input
+                      id="otp"
+                      name="otp"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="000000"
+                      value={otp}
+                      onChange={(e) => {
+                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                        setOtpError(null);
+                      }}
+                      className="w-full bg-transparent px-3.5 py-2 font-mono text-sm tracking-[0.25em] text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleVerifyOtp}
+                    disabled={isVerifyingOtp || otp.length !== 6}
+                    className="inline-flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:border-sky-200/40 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {isVerifyingOtp ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Verify"
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {otpNotice && !otpError && (
+              <p className="text-[11px] text-sky-200/90">{otpNotice}</p>
+            )}
+            {otpError && <p className="text-[11px] text-rose-400">{otpError}</p>}
+          </div>
+
+          {/* Group 2: Academic & Campus Details */}
+          <div className="animate-fade-up-delay-1 relative z-20 space-y-4 border-t border-white/[0.08] pt-5">
+            {/* Branch + Section + Year */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_0.9fr]">
+              <div
+                ref={branchDropdownRef}
+                className="relative col-span-2 sm:col-span-1"
+              >
+                <label
+                  htmlFor="branch"
+                  className="mb-1.5 block text-xs font-medium text-zinc-300"
+                >
+                  Branch
+                </label>
+                <div className={getShellClass(Boolean(errors.branch))}>
+                  <GraduationCap
+                    className={`ml-3 h-4 w-4 shrink-0 transition-colors duration-200 ${
+                      branchMenuOpen
+                        ? "text-sky-200"
+                        : "text-zinc-500 group-focus-within:text-sky-200"
+                    }`}
+                  />
+                  <button
+                    id="branch"
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={branchMenuOpen}
+                    onClick={() => setBranchMenuOpen((prev) => !prev)}
+                    className="flex w-full min-w-0 cursor-pointer items-center justify-between bg-transparent py-2.5 pr-3 pl-2.5 text-left text-sm focus:outline-none"
+                  >
+                    <span
+                      className={`truncate ${
+                        form.branch ? "text-zinc-100" : "text-zinc-500"
+                      }`}
+                    >
+                      {form.branch || "Select Branch"}
+                    </span>
+                    <ChevronDown
+                      className={`ml-2 h-4 w-4 shrink-0 transition-transform duration-200 ${
+                        branchMenuOpen
+                          ? "rotate-180 text-sky-200"
+                          : "text-zinc-500"
+                      }`}
+                    />
+                  </button>
+                </div>
+                {branchMenuOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Branch"
+                    className="animate-step-in absolute right-0 left-0 top-[calc(100%+6px)] z-30 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#0a0c10]/95 p-1.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.92)] backdrop-blur-xl"
+                  >
+                    {BRANCH_OPTIONS.map((branch) => {
+                      const selected = form.branch === branch;
+                      return (
+                        <button
+                          key={branch}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => {
+                            setTouched((prev) => ({ ...prev, branch: true }));
+                            updateField("branch", branch);
+                            setBranchMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors duration-150 ${
+                            selected
+                              ? "bg-white/[0.11] text-white"
+                              : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
+                          }`}
+                        >
+                          <span className="truncate">{branch}</span>
+                          {selected && (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-sky-200" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {errors.branch && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.branch}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="section"
+                  className="mb-1.5 block text-xs font-medium text-zinc-300"
+                >
+                  Section
+                </label>
+                <div className={getShellClass(Boolean(errors.section))}>
+                  <Layers className="ml-3 h-4 w-4 shrink-0 text-zinc-500 transition-colors duration-200 group-focus-within:text-sky-200" />
+                  <input
+                    id="section"
+                    name="section"
+                    type="text"
+                    placeholder="e.g. CS-2"
+                    value={form.section}
+                    onChange={(e) => updateField("section", e.target.value)}
+                    onBlur={() => handleBlur("section")}
+                    className="w-full min-w-0 bg-transparent px-2.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                  />
+                </div>
+                {errors.section && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.section}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="year"
+                  className="mb-1.5 block text-xs font-medium text-zinc-300"
+                >
+                  Year
+                </label>
+                <input
+                  id="year"
+                  name="year"
+                  type="text"
+                  readOnly
+                  value={FIXED_ELIGIBLE_YEAR}
+                  className="w-full cursor-default rounded-xl border border-white/[0.08] bg-black/50 px-3 py-2.5 text-sm text-zinc-300 focus:outline-none"
+                />
               </div>
             </div>
-          )}
+
+            {/* Gender + Residence Tactile Pill Selectors */}
+            <div className="grid gap-3 sm:grid-cols-[1.15fr_1fr]">
+              <div>
+                <span className="mb-2 block text-xs font-medium text-zinc-300">
+                  Gender
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Gender"
+                  className="grid grid-cols-3 gap-2"
+                >
+                  {GENDER_OPTIONS.map((genderOption) => {
+                    const selected = form.gender === genderOption;
+                    return (
+                      <button
+                        key={genderOption}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setTouched((prev) => ({ ...prev, gender: true }));
+                          updateField("gender", genderOption);
+                        }}
+                        className={`whitespace-nowrap rounded-xl border px-2 py-2.5 text-xs font-medium transition-all duration-200 active:scale-[0.97] ${
+                          selected
+                            ? "border-sky-200/50 bg-white/[0.11] text-white shadow-[0_0_20px_-8px_rgba(186,230,253,0.45)]"
+                            : "border-white/[0.1] bg-white/[0.025] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                        }`}
+                      >
+                        {genderOption}
+                      </button>
+                    );
+                  })}
+                </div>
+                {errors.gender && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.gender}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <span className="mb-2 block text-xs font-medium text-zinc-300">
+                  Residence
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Residence"
+                  className="grid grid-cols-2 gap-2"
+                >
+                  {RESIDENCE_OPTIONS.map((opt) => {
+                    const selected = form.residence === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setTouched((prev) => ({ ...prev, residence: true }));
+                          updateField("residence", opt.value);
+                        }}
+                        className={`whitespace-nowrap rounded-xl border px-2.5 py-2.5 text-xs font-medium transition-all duration-200 active:scale-[0.97] ${
+                          selected
+                            ? "border-sky-200/50 bg-white/[0.11] text-white shadow-[0_0_20px_-8px_rgba(186,230,253,0.45)]"
+                            : "border-white/[0.1] bg-white/[0.025] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {errors.residence && (
+                  <p className="mt-1 text-[11px] text-rose-400">
+                    {errors.residence}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Submit CTA */}
+          <div className="animate-fade-up-delay-2 pt-2">
+            <SpecularButton
+              type="submit"
+              size="lg"
+              radius={12}
+              tint="#ffffff"
+              tintOpacity={0.08}
+              blur={10}
+              textColor="#fafafa"
+              lineColor="#bae6fd"
+              baseColor="#3f3f46"
+              intensity={1.15}
+              idleIntensity={0.4}
+              shineSize={12}
+              shineFade={36}
+              thickness={1.2}
+              glow={1}
+              autoAnimate
+              speed={0.32}
+              disabled={isSubmitting}
+              className="w-full"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Submitting Registration...</span>
+                </>
+              ) : (
+                <>
+                  <span>Submit Registration</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </SpecularButton>
+          </div>
         </form>
       )}
     </aside>
