@@ -1,3 +1,4 @@
+import { HoverLetters } from "@/components/HoverLetters";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 import { EVENT_CONFIG } from "@/config/event";
 
@@ -17,7 +18,7 @@ export function HighlightsSection() {
             id="highlights-heading"
             className="mt-1 text-2xl font-bold tracking-tight text-[#f3f6fa] sm:text-3xl"
           >
-            Event Highlights
+            <HoverLetters text="Event Highlights" variant="heading" />
           </h2>
         </div>
       </RevealOnScroll>
