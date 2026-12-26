@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus } from "lucide-react";
+import { HoverLetters } from "@/components/HoverLetters";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 import { EVENT_CONFIG } from "@/config/event";
 
@@ -24,7 +25,7 @@ export function FaqSection() {
             id="faq-heading"
             className="mt-1 text-2xl font-bold tracking-tight text-[#f3f6fa] sm:text-3xl"
           >
-            Frequently Asked Questions
+            <HoverLetters text="Frequently Asked Questions" variant="heading" />
           </h2>
         </div>
 
