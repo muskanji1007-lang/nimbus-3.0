@@ -48,6 +48,39 @@ body {
   backdrop-filter: blur(14px);
 }
 
+/* Per-letter outline & cyan glow hover matching CCC EVENTS heading (stationary) */
+.hover-letter-hero {
+  display: inline-block;
+  color: #f8fbff;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.4px rgba(56, 189, 248, 0.45);
+  filter: drop-shadow(0 0 8px rgba(46, 184, 255, 0.18));
+  transition:
+    -webkit-text-stroke-color 0.25s ease,
+    -webkit-text-stroke-width 0.25s ease,
+    color 0.25s ease,
+    filter 0.25s ease;
+}
+
+.hover-letter-hero:hover {
+  color: #ffffff;
+  -webkit-text-stroke: 2.4px rgba(56, 189, 248, 0.98);
+  filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.78))
+    drop-shadow(0 0 16px rgba(46, 184, 255, 0.52));
+}
+
+.hover-letter-heading {
+  display: inline-block;
+  transition:
+    color 0.25s ease,
+    filter 0.25s ease;
+}
+
+.hover-letter-heading:hover {
+  color: #7dd3fc;
+  filter: drop-shadow(0 0 8px rgba(46, 184, 255, 0.55));
+}
+
 /* Smooth, refined motion */
 @keyframes fade-up {
   from {
@@ -106,6 +139,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hover-letter-hero,
+  .hover-letter-heading {
+    transition-duration: 0.01ms;
+  }
+
   .animate-fade-up,
   .animate-fade-up-delay-1,
   .animate-fade-up-delay-2,
