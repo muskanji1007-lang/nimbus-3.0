@@ -340,29 +340,28 @@ class Command(BaseCommand):
         )
         database = connections["default"]
         try:
-            active_host = database.connection.info.host
+            psycopg_connection = database.connection
+            active_host = psycopg_connection.info.host
+            tls_enabled = psycopg_connection.pgconn.ssl_in_use
             with database.cursor() as cursor:
                 cursor.execute(
-                    """
-                    SELECT current_database(), current_schema(), ssl
-                    FROM pg_stat_ssl
-                    WHERE pid = pg_backend_pid()
-                    """
+                    "SELECT current_database(), current_schema()"
                 )
                 live_identity = cursor.fetchone()
         except (AttributeError, DatabaseError) as exc:
             raise CommandError(
-                "Could not verify the live Neon database and TLS session "
+                "Could not verify the live Neon database and client TLS "
+                "session "
                 f"({type(exc).__name__}); refusing to continue."
             ) from None
 
         if live_identity is None:
             raise CommandError(
-                "PostgreSQL did not expose TLS status for the active "
-                "session; refusing to continue."
+                "PostgreSQL did not expose identity for the active session; "
+                "refusing to continue."
             )
 
-        connected_database, schema, tls_enabled = live_identity
+        connected_database, schema = live_identity
         validate_neon_database_identity(
             vendor=database.vendor,
             host=active_host,

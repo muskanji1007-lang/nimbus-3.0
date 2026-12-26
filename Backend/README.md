@@ -145,11 +145,13 @@ same secure TLS mode. The command rejects weaker or missing modes.
 Before connecting, the command compares the URL and effective Django database
 configuration with the expected host and database. It then acquires a
 transaction-scoped PostgreSQL advisory lock and, inside that same transaction
-and connection, checks the driver's active host plus
-`current_database()`, `current_schema()`, and the active session's
-`pg_stat_ssl.ssl` value. It refuses to plan or migrate if the host/database
-does not match, the schema is not `public`, TLS is disabled, or TLS cannot be
-verified. The same live checks run again before availability activation.
+and connection, checks the driver's active host, `current_database()`, and
+`current_schema()`. It verifies TLS directly on the active client-side Psycopg
+connection using `pgconn.ssl_in_use`; it does not rely on `pg_stat_ssl`, which
+may report false when a Neon proxy terminates TLS. It refuses to plan or migrate
+if the host/database does not match, the schema is not `public`, client-side TLS
+is disabled, or the Psycopg TLS API cannot be verified. The same live checks
+run again before availability activation.
 Credentials and connection details are suppressed. The lock serializes this
 command, including with Neon pooled connections; it does not serialize the
 web service or unrelated migration tools. It can run as a Render one-off job
@@ -212,9 +214,7 @@ and database in the authenticated Neon SQL Editor. Run only these read-only
 queries; do not create missing tables or change rows:
 
 ```sql
-SELECT current_database(), current_schema(), ssl
-FROM pg_stat_ssl
-WHERE pid = pg_backend_pid();
+SELECT current_database(), current_schema();
 
 SELECT app, name, applied
 FROM django_migrations
@@ -225,11 +225,14 @@ FROM registrations_registrationavailability
 WHERE id = 1;
 ```
 
-Confirm the first query reports the intended database, `public` schema, and
-`ssl = true`. Compare the migration rows with the checked-in migration graph
-and the availability row with the intended state. A missing table is evidence
-to record, not permission to create it. If the state is mixed or unclear, stop
-and investigate; do not rerun APPLY. Once the target and state are understood,
+Confirm the first query reports the intended database and `public` schema.
+The SQL Editor's `pg_stat_ssl` value does not verify client-to-Neon TLS when
+Neon's proxy terminates that connection; the activation command verifies TLS
+on its own active Psycopg connection. Compare the migration rows with the
+checked-in migration graph and the availability row with the intended state.
+A missing table is evidence to record, not permission to create it. If the
+state is mixed or unclear, stop and investigate; do not rerun APPLY. Once the
+target and state are understood,
 `--plan-only` can provide a fresh guarded migration plan. If migrations
 committed but availability is still disabled, reconcile through Django Admin
 only after reviewing the state; the command intentionally will not infer that

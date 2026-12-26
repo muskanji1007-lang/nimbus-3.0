@@ -31,11 +31,18 @@ _EXPECTED_NEON_TARGET = (
 def _mock_live_database(
     *,
     host=_EXPECTED_NEON_HOST,
-    row=("nimbus", "public", True),
+    row=("nimbus", "public"),
+    ssl_in_use=True,
+    psycopg_tls_api_supported=True,
 ):
     cursor = SimpleNamespace(
         execute=lambda *args: None,
         fetchone=lambda: row,
+    )
+    pgconn = (
+        SimpleNamespace(ssl_in_use=ssl_in_use)
+        if psycopg_tls_api_supported
+        else SimpleNamespace()
     )
     return SimpleNamespace(
         vendor="postgresql",
@@ -44,7 +51,10 @@ def _mock_live_database(
             "NAME": "nimbus",
         },
         in_atomic_block=True,
-        connection=SimpleNamespace(info=SimpleNamespace(host=host)),
+        connection=SimpleNamespace(
+            info=SimpleNamespace(host=host),
+            pgconn=pgconn,
+        ),
         cursor=lambda: _CursorContext(cursor),
     )
 
@@ -145,12 +155,13 @@ class NeonDatabaseIdentityTests(TestCase):
             connection=SimpleNamespace(
                 info=SimpleNamespace(
                     host="ep-example-pooler.region.aws.neon.tech",
-                )
+                ),
+                pgconn=SimpleNamespace(ssl_in_use=True),
             ),
         )
         cursor = SimpleNamespace(
             execute=lambda *args: None,
-            fetchone=lambda: ("other_database", "public", True),
+            fetchone=lambda: ("other_database", "public"),
         )
         database.cursor = lambda: _CursorContext(cursor)
 
@@ -172,7 +183,7 @@ class NeonDatabaseIdentityTests(TestCase):
                     )
                 )
 
-    def test_live_database_target_matches_expected_neon_url(self):
+    def test_client_side_tls_enabled_passes(self):
         database = SimpleNamespace(
             vendor="postgresql",
             settings_dict={
@@ -183,12 +194,13 @@ class NeonDatabaseIdentityTests(TestCase):
             connection=SimpleNamespace(
                 info=SimpleNamespace(
                     host="ep-example-pooler.region.aws.neon.tech",
-                )
+                ),
+                pgconn=SimpleNamespace(ssl_in_use=True),
             ),
         )
         cursor = SimpleNamespace(
             execute=lambda *args: None,
-            fetchone=lambda: ("nimbus", "public", True),
+            fetchone=lambda: ("nimbus", "public"),
         )
         database.cursor = lambda: _CursorContext(cursor)
 
@@ -208,25 +220,28 @@ class NeonDatabaseIdentityTests(TestCase):
                 )
             )
 
-    def test_tls_disabled_or_unverifiable_is_rejected(self):
-        for tls_status in (False, None):
-            with self.subTest(tls_status=tls_status):
-                database = _mock_live_database(
-                    row=(
-                        ("nimbus", "public", tls_status)
-                        if tls_status is not None
-                        else None
-                    )
-                )
-                with patch(
-                    "apps.registrations.management.commands."
-                    "activate_nimbus_production.connections"
-                ) as connections_mock:
-                    connections_mock.__getitem__.return_value = database
-                    with self.assertRaises(CommandError):
-                        Command()._verify_live_database_target(
-                            _EXPECTED_NEON_TARGET
-                        )
+    def test_client_side_tls_disabled_is_rejected(self):
+        database = _mock_live_database(ssl_in_use=False)
+        with patch(
+            "apps.registrations.management.commands."
+            "activate_nimbus_production.connections"
+        ) as connections_mock:
+            connections_mock.__getitem__.return_value = database
+            with self.assertRaises(CommandError):
+                Command()._verify_live_database_target(_EXPECTED_NEON_TARGET)
+
+    def test_unsupported_psycopg_tls_api_fails_closed(self):
+        database = _mock_live_database(psycopg_tls_api_supported=False)
+        with patch(
+            "apps.registrations.management.commands."
+            "activate_nimbus_production.connections"
+        ) as connections_mock:
+            connections_mock.__getitem__.return_value = database
+            with self.assertRaisesMessage(
+                CommandError,
+                "Could not verify the live Neon database and client TLS session",
+            ):
+                Command()._verify_live_database_target(_EXPECTED_NEON_TARGET)
 
     def test_connection_url_and_effective_django_ssl_modes_must_be_secure(self):
         database = SimpleNamespace(
@@ -308,7 +323,6 @@ class NeonDatabaseIdentityTests(TestCase):
     def test_live_connection_host_must_match_expected_neon_host(self):
         database = _mock_live_database(
             host="ep-unexpected.region.aws.neon.tech",
-            row=("nimbus", "public", True),
         )
         with patch(
             "apps.registrations.management.commands."
@@ -444,7 +458,7 @@ class ProductionActivationCommandTests(TestCase):
         cases = (
             (
                 "wrong live database",
-                _mock_live_database(row=("other_database", "public", True)),
+                _mock_live_database(row=("other_database", "public")),
             ),
             (
                 "wrong live host",
@@ -454,7 +468,7 @@ class ProductionActivationCommandTests(TestCase):
             ),
             (
                 "TLS disabled",
-                _mock_live_database(row=("nimbus", "public", False)),
+                _mock_live_database(ssl_in_use=False),
             ),
             (
                 "TLS unverifiable",
