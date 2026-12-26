@@ -10,6 +10,7 @@ export interface RegistrationPayload {
   email: string;
   phone: string;
   branch: string;
+  section: string;
   year: YearOfStudy;
   gender: string;
   residence: ResidenceType | "";
@@ -26,6 +27,7 @@ export interface RegistrationRecord {
   email: string;
   phone: string;
   branch: string;
+  section: string;
   year: YearOfStudy;
   gender: string;
   residence: ResidenceType;
