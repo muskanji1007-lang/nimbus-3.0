@@ -1,8 +1,9 @@
-from contextlib import redirect_stdout
-from io import StringIO
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
+from io import StringIO
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
@@ -13,7 +14,7 @@ from django.contrib.admin.sites import AdminSite
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core import mail
 from django.core.cache import cache
-from django.db import close_old_connections
+from django.db import OperationalError, close_old_connections
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone as django_timezone
@@ -453,20 +454,114 @@ class EmailVerificationAPITests(TestCase):
         self.assertNotIn("otp", response.data)
         send_email.assert_called_once()
 
+    def test_request_logs_share_correlation_id_without_sensitive_values(self):
+        request_id = str(uuid4())
+        email = "sentinel.student@akgec.ac.in"
+        otp = "654321"
+
+        with self.assertLogs("apps.registrations", level="INFO") as captured:
+            with patch(
+                "apps.registrations.services.verification.generate_otp",
+                return_value=otp,
+            ):
+                response = self.client.post(
+                    self.request_url,
+                    {"email": email},
+                    format="json",
+                    HTTP_X_REQUEST_ID=request_id,
+                )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertFalse(response.has_header("X-Request-ID"))
+        challenge = EmailVerificationChallenge.objects.get(
+            session_id=response.data["verification_session_id"]
+        )
+        output = "\n".join(captured.output)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+
+        self.assertIn('"request_id":"' + request_id + '"', output)
+        self.assertTrue(
+            any(event["event"] == "otp.validation_completed" for event in events)
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "otp.database_operations_completed"
+                and event["operation"] == "otp.request"
+                for event in events
+            )
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "otp.email_send_completed"
+                and event["outcome"] == "accepted"
+                for event in events
+            )
+        )
+        self.assertTrue(
+            all(event["request_id"] == request_id for event in events)
+        )
+        for sensitive_value in (
+            email,
+            otp,
+            challenge.otp_hash,
+            str(challenge.session_id),
+            "sentinel-api-key",
+            "sentinel-database-url",
+            "sentinel-access-token",
+        ):
+            self.assertNotIn(sensitive_value, output)
+
+    def test_database_failure_logs_safe_category_and_preserves_server_error(self):
+        request_id = str(uuid4())
+        self.client.raise_request_exception = False
+
+        with self.assertLogs("apps.registrations", level="ERROR") as captured:
+            with patch(
+                "apps.registrations.services.verification.lock_registration_availability",
+                side_effect=OperationalError("sentinel-database-url"),
+            ):
+                response = self.client.post(
+                    self.request_url,
+                    {"email": "sentinel.student@akgec.ac.in"},
+                    format="json",
+                    HTTP_X_REQUEST_ID=request_id,
+                )
+
+        self.assertEqual(response.status_code, 500)
+        output = "\n".join(captured.output)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertTrue(
+            any(
+                event["event"] == "otp.database_failed"
+                and event["error_category"] == "database_error"
+                and event["request_id"] == request_id
+                and isinstance(event["request_elapsed_ms"], int)
+                for event in events
+            )
+        )
+        self.assertNotIn("sentinel-database-url", output)
+        self.assertNotIn("sentinel.student@akgec.ac.in", output)
+
     @patch(
         "apps.registrations.services.email.EmailMultiAlternatives.send",
         side_effect=AnymailAPIError("sensitive provider response"),
     )
     def test_provider_rejection_returns_generic_503(self, send_email):
+        request_id = str(uuid4())
         with patch(
             "apps.registrations.services.verification.generate_otp",
             return_value="012345",
         ):
-            response = self.client.post(
-                self.request_url,
-                {"email": "participant@akgec.ac.in"},
-                format="json",
-            )
+            with self.assertLogs(
+                "apps.registrations",
+                level="INFO",
+            ) as captured:
+                response = self.client.post(
+                    self.request_url,
+                    {"email": "participant@akgec.ac.in"},
+                    format="json",
+                    HTTP_X_REQUEST_ID=request_id,
+                )
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(
@@ -485,6 +580,19 @@ class EmailVerificationAPITests(TestCase):
         self.assertNotIn("012345", response.content.decode())
         self.assertEqual(EmailVerificationChallenge.objects.count(), 0)
         send_email.assert_called_once()
+        output = "\n".join(captured.output)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertTrue(
+            any(
+                event["event"] == "otp.email_send_failed"
+                and event["error_category"] == "provider_error"
+                and event["request_id"] == request_id
+                for event in events
+            )
+        )
+        self.assertNotIn("sensitive provider response", output)
+        self.assertNotIn("participant@akgec.ac.in", output)
+        self.assertNotIn("012345", output)
 
     @patch(
         "apps.registrations.services.email.EmailMultiAlternatives.send",
@@ -503,6 +611,49 @@ class EmailVerificationAPITests(TestCase):
             response.content.decode(),
         )
         self.assertEqual(EmailVerificationChallenge.objects.count(), 0)
+        send_email.assert_called_once()
+
+    @patch(
+        "apps.registrations.services.email.EmailMultiAlternatives.send",
+        side_effect=RuntimeError("sensitive provider response and credential"),
+    )
+    def test_unexpected_email_failure_logs_safe_details_and_suppresses_traceback(
+        self,
+        send_email,
+    ):
+        self.client.raise_request_exception = False
+        request_id = str(uuid4())
+        sensitive_detail = "sensitive provider response and credential"
+
+        with patch(
+            "apps.registrations.services.verification.generate_otp",
+            return_value="654321",
+        ), self.assertLogs(
+            "apps.registrations",
+            level="ERROR",
+        ) as app_logs, self.assertLogs(
+            "django.request",
+            level="ERROR",
+        ) as request_logs:
+            response = self.client.post(
+                self.request_url,
+                {"email": "sentinel.student@akgec.ac.in"},
+                format="json",
+                HTTP_X_REQUEST_ID=request_id,
+            )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(EmailVerificationChallenge.objects.count(), 0)
+        self.assertNotIn(sensitive_detail, response.content.decode())
+        self.assertNotIn("654321", response.content.decode())
+        app_output = "\n".join(app_logs.output)
+        self.assertIn('"error_category":"unexpected_send_error"', app_output)
+        self.assertIn('"request_id":"' + request_id + '"', app_output)
+        self.assertRegex(app_output, r'"elapsed_ms":\d+')
+        for output in (app_output, "\n".join(request_logs.output)):
+            self.assertNotIn(sensitive_detail, output)
+            self.assertNotIn("sentinel.student@akgec.ac.in", output)
+            self.assertNotIn("654321", output)
         send_email.assert_called_once()
 
     def test_console_backend_sends_email_to_development_output(self):
@@ -837,6 +988,115 @@ class RegistrationAPITests(TestCase):
         }
         payload.update(overrides)
         return payload
+
+    def test_registration_logs_safe_diagnostics_with_request_correlation(self):
+        challenge = self.create_verified_challenge(
+            email="sentinel.student@akgec.ac.in",
+        )
+        request_id = str(uuid4())
+        payload = self.registration_payload(
+            challenge,
+            full_name="Sentinel Personal Name",
+            student_number="SENTINEL123",
+            phone_number="+919876543210",
+        )
+
+        with self.assertLogs("apps.registrations", level="INFO") as captured:
+            response = self.client.post(
+                self.url,
+                payload,
+                format="json",
+                HTTP_X_REQUEST_ID=request_id,
+            )
+
+        self.assertEqual(response.status_code, 201)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertTrue(
+            any(event["event"] == "registration.request_received" for event in events)
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "registration.validation_completed"
+                and event["outcome"] == "valid"
+                for event in events
+            )
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "registration.service_completed"
+                and event["outcome"] == "created"
+                and event["http_status"] == 201
+                and isinstance(event["elapsed_ms"], int)
+                for event in events
+            )
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "registration.request_completed"
+                and event["http_status"] == 201
+                for event in events
+            )
+        )
+        self.assertTrue(all(event["request_id"] == request_id for event in events))
+        output = "\n".join(captured.output)
+        for sensitive_value in (
+            "Sentinel Personal Name",
+            "SENTINEL123",
+            "sentinel.student@akgec.ac.in",
+            "+919876543210",
+            str(challenge.session_id),
+            challenge.otp_hash,
+        ):
+            self.assertNotIn(sensitive_value, output)
+
+    def test_registration_generates_request_id_and_logs_invalid_validation_safely(self):
+        payload = {
+            "full_name": "Sentinel Personal Name",
+            "student_number": "SENTINEL123",
+            "college_email": "sentinel.student@akgec.ac.in",
+            "phone_number": "+919876543210",
+            "branch": "Computer Science",
+            "gender": "Not specified",
+            "residence": "invalid-sentinel-residence",
+            "verification_session_id": str(uuid4()),
+        }
+
+        with self.assertLogs("apps.registrations", level="INFO") as captured:
+            response = self.client.post(self.url, payload, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        request_ids = {event["request_id"] for event in events}
+        self.assertEqual(len(request_ids), 1)
+        request_id = request_ids.pop()
+        self.assertRegex(
+            request_id,
+            r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "registration.validation_completed"
+                and event["outcome"] == "invalid"
+                for event in events
+            )
+        )
+        self.assertTrue(
+            any(
+                event["event"] == "registration.request_completed"
+                and event["http_status"] == 400
+                for event in events
+            )
+        )
+        output = "\n".join(captured.output)
+        for sensitive_value in (
+            "Sentinel Personal Name",
+            "SENTINEL123",
+            "sentinel.student@akgec.ac.in",
+            "+919876543210",
+            "invalid-sentinel-residence",
+            payload["verification_session_id"],
+        ):
+            self.assertNotIn(sensitive_value, output)
 
     def test_successful_registration_consumes_session_without_confirmation_email(self):
         challenge = self.create_verified_challenge()

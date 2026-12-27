@@ -167,3 +167,27 @@ REST_FRAMEWORK = {
         ),
     },
 }
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "diagnostic_events": {
+            "format": "%(message)s",
+        },
+    },
+    "handlers": {
+        "diagnostic_console": {
+            "class": "logging.StreamHandler",
+            "level": "INFO",
+            "formatter": "diagnostic_events",
+        },
+    },
+    "loggers": {
+        "apps.registrations": {
+            "handlers": ["diagnostic_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}

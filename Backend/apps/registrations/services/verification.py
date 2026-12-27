@@ -1,5 +1,8 @@
+import json
+import logging
 import secrets
 from datetime import timedelta
+from time import perf_counter
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -11,12 +14,26 @@ from ..models import EmailVerificationChallenge
 from .availability import is_registration_open, lock_registration_availability
 from .email import send_verification_email
 
+logger = logging.getLogger(__name__)
+
 
 class OTPServiceError(Exception):
     def __init__(self, detail, status_code):
         self.detail = detail
         self.status_code = status_code
         super().__init__(detail)
+
+
+def _log_event(level, event, request_id, **fields):
+    message = json.dumps(
+        {
+            "event": event,
+            "request_id": request_id,
+            **fields,
+        },
+        separators=(",", ":"),
+    )
+    getattr(logger, level)(message)
 
 
 def generate_otp():
@@ -28,7 +45,15 @@ def normalize_email(email):
 
 
 @transaction.atomic
-def request_otp(email):
+def request_otp(email, *, request_id=None):
+    _log_event(
+        "info",
+        "otp.database_started",
+        request_id,
+        operation="otp.request",
+        dependency="database",
+    )
+    database_started_at = perf_counter()
     availability = lock_registration_availability()
     now = timezone.now()
     if not is_registration_open(availability, now):
@@ -74,12 +99,28 @@ def request_otp(email):
     )
     challenge.set_otp(otp)
     challenge.save()
-    send_verification_email(challenge, otp)
+    _log_event(
+        "info",
+        "otp.database_operations_completed",
+        request_id,
+        operation="otp.request",
+        dependency="database",
+        elapsed_ms=round((perf_counter() - database_started_at) * 1000),
+    )
+    send_verification_email(challenge, otp, request_id=request_id)
     return challenge
 
 
 @transaction.atomic
-def resend_otp(session_id):
+def resend_otp(session_id, *, request_id=None):
+    _log_event(
+        "info",
+        "otp.database_started",
+        request_id,
+        operation="otp.resend",
+        dependency="database",
+    )
+    database_started_at = perf_counter()
     try:
         current = EmailVerificationChallenge.objects.only("id").get(
             session_id=session_id
@@ -125,12 +166,28 @@ def resend_otp(session_id):
             "resend_count",
         )
     )
-    send_verification_email(challenge, otp)
+    _log_event(
+        "info",
+        "otp.database_operations_completed",
+        request_id,
+        operation="otp.resend",
+        dependency="database",
+        elapsed_ms=round((perf_counter() - database_started_at) * 1000),
+    )
+    send_verification_email(challenge, otp, request_id=request_id)
     return challenge
 
 
-def verify_otp(session_id, otp):
+def verify_otp(session_id, otp, *, request_id=None):
     failure = None
+    _log_event(
+        "info",
+        "otp.database_started",
+        request_id,
+        operation="otp.verify",
+        dependency="database",
+    )
+    database_started_at = perf_counter()
 
     with transaction.atomic():
         try:
@@ -165,6 +222,14 @@ def verify_otp(session_id, otp):
             challenge.is_verified = True
             challenge.save(update_fields=("is_verified",))
 
+    _log_event(
+        "info",
+        "otp.database_operations_completed",
+        request_id,
+        operation="otp.verify",
+        dependency="database",
+        elapsed_ms=round((perf_counter() - database_started_at) * 1000),
+    )
     if failure is not None:
         raise failure
 
