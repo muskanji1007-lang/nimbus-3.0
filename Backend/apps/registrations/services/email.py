@@ -12,19 +12,33 @@ class EmailDeliveryError(Exception):
 
 
 def send_verification_email(challenge, otp):
+    student_name = (
+        challenge.email.partition("@")[0]
+        .replace(".", " ")
+        .replace("_", " ")
+        .replace("-", " ")
+        .title()
+    )
+    context = {
+        "student_name": student_name,
+        "otp": otp,
+        "expiry_minutes": max(1, settings.OTP_EXPIRY_SECONDS // 60),
+    }
     body = render_to_string(
         "registrations/emails/otp.txt",
-        {
-            "otp": otp,
-            "expiry_minutes": max(1, settings.OTP_EXPIRY_SECONDS // 60),
-        },
+        context,
+    )
+    html_body = render_to_string(
+        "registrations/emails/otp.html",
+        context,
     )
     message = EmailMultiAlternatives(
-        subject="Your email verification code",
+        subject="Your NIMBUS 3.0 verification code",
         body=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[challenge.email],
     )
+    message.attach_alternative(html_body, "text/html")
 
     try:
         sent_count = message.send(fail_silently=False)

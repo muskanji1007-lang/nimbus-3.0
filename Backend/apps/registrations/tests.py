@@ -425,6 +425,16 @@ class EmailVerificationAPITests(TestCase):
         self.assertNotIn(challenge.otp_hash, str(response.data))
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn(otp, mail.outbox[0].body)
+        self.assertIn("Hello Participant,", mail.outbox[0].body)
+        self.assertIn("NIMBUS 3.0", mail.outbox[0].body)
+        self.assertIn("valid for 5 minutes", mail.outbox[0].body)
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        html_body, content_type = mail.outbox[0].alternatives[0]
+        self.assertEqual(content_type, "text/html")
+        self.assertIn("Hello Participant,", html_body)
+        self.assertIn("YOUR VERIFICATION CODE", html_body)
+        self.assertIn(otp, html_body)
+        self.assertIn("valid for 5 minutes", html_body)
         self.assertEqual(mail.outbox[0].to, ["participant@akgec.ac.in"])
 
     @patch(
