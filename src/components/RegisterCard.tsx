@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
@@ -8,18 +9,23 @@ import {
   CheckCircle2,
   ChevronDown,
   Copy,
+  CreditCard,
   GraduationCap,
   Hash,
   Layers,
   Loader2,
+  Lock,
   Mail,
   Phone,
   Printer,
   RotateCcw,
   ShieldCheck,
   User,
+  UserCheck,
 } from "lucide-react";
+import { PaymentView } from "@/components/PaymentView";
 import SpecularButton from "@/components/SpecularButton";
+import { SuccessView } from "@/components/SuccessView";
 import {
   BRANCH_OPTIONS,
   EVENT_CONFIG,
@@ -33,6 +39,7 @@ import {
   submitRegistration,
   verifyEmailOtp,
 } from "@/lib/api/registration";
+import { savePendingRegistration } from "@/lib/storage/registrationSession";
 import {
   buildAkgecEmail,
   normalizeStudentNumber,
@@ -77,7 +84,12 @@ function formatResidence(residence: ResidenceType): string {
   return residence === "hosteller" ? "Hosteller" : "Day Scholar";
 }
 
-export function RegisterCard() {
+interface RegisterCardProps {
+  isEmbed?: boolean;
+}
+
+export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
+  const router = useRouter();
   const [form, setForm] = useState<RegistrationPayload>(INITIAL_FORM);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<
@@ -97,6 +109,10 @@ export function RegisterCard() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmedRecord, setConfirmedRecord] =
     useState<RegistrationRecord | null>(null);
+  const [embedStage, setEmbedStage] = useState<"form" | "payment" | "success">(
+    "form"
+  );
+  const [paidTransactionId, setPaidTransactionId] = useState("");
   const [copiedId, setCopiedId] = useState(false);
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
   const branchDropdownRef = useRef<HTMLDivElement>(null);
@@ -313,6 +329,7 @@ export function RegisterCard() {
       return;
     }
 
+    savePendingRegistration(result.data);
     setConfirmedRecord(result.data);
   };
 
@@ -339,7 +356,72 @@ export function RegisterCard() {
     setOtpError(null);
     setServerError(null);
     setConfirmedRecord(null);
+    setEmbedStage("form");
+    setPaidTransactionId("");
   };
+
+  const handleProceedToPayment = () => {
+    if (!confirmedRecord) return;
+    savePendingRegistration(confirmedRecord);
+    if (isEmbed) {
+      setEmbedStage("payment");
+      return;
+    }
+    router.push("/register/payment");
+  };
+
+  if (isEmbed && embedStage === "payment") {
+    return (
+      <PaymentView
+        record={confirmedRecord}
+        isEmbed
+        onBack={() => setEmbedStage("form")}
+        onPaymentConfirmed={(txId) => {
+          setPaidTransactionId(txId);
+          setEmbedStage("success");
+        }}
+      />
+    );
+  }
+
+  if (isEmbed && embedStage === "success") {
+    return (
+      <SuccessView
+        record={confirmedRecord}
+        transactionId={paidTransactionId}
+        isEmbed
+        onBack={() => setEmbedStage("payment")}
+        onReset={handleResetForm}
+      />
+    );
+  }
+
+  const academicDone =
+    Boolean(form.branch) &&
+    Boolean(form.section.trim()) &&
+    Boolean(form.gender) &&
+    Boolean(form.residence);
+  const currentStep = confirmedRecord ? 3 : isEmailVerified ? 2 : 1;
+  const steps = [
+    {
+      num: "01",
+      label: "Identity & OTP",
+      done: isEmailVerified || Boolean(confirmedRecord),
+      active: currentStep === 1,
+    },
+    {
+      num: "02",
+      label: "Academic Details",
+      done: Boolean(confirmedRecord) || (isEmailVerified && academicDone),
+      active: currentStep === 2,
+    },
+    {
+      num: "03",
+      label: "Confirmed",
+      done: Boolean(confirmedRecord),
+      active: currentStep === 3,
+    },
+  ] as const;
 
   return (
     <aside
@@ -347,6 +429,51 @@ export function RegisterCard() {
       aria-labelledby="register-card-title"
       className="glass-surface glass-surface-hover animate-fade-up-delay-1 rounded-2xl p-6 sm:p-8"
     >
+      {/* 3-Step Animated Progress Indicator */}
+      <div className="mb-6 flex items-center justify-between gap-2">
+        {steps.map((step, index) => (
+          <div
+            key={step.num}
+            className="flex min-w-0 flex-1 items-center gap-2 last:flex-none"
+          >
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full border font-mono text-[11px] font-semibold transition-all duration-300 ${
+                  step.done
+                    ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-300"
+                    : step.active
+                      ? "animate-step-pulse border-sky-200/70 bg-white/[0.1] text-white"
+                      : "border-white/[0.12] bg-white/[0.02] text-zinc-500"
+                }`}
+              >
+                {step.done && !step.active ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  step.num
+                )}
+              </span>
+              <span
+                className={`whitespace-nowrap text-[10px] font-medium tracking-wide transition-colors ${
+                  step.active || step.done ? "text-zinc-200" : "text-zinc-500"
+                }`}
+              >
+                {step.label}
+              </span>
+            </div>
+
+            {index < steps.length - 1 && (
+              <div className="mb-5 h-px flex-1 bg-white/[0.1]">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    step.done ? "w-full bg-emerald-400/60" : "w-0 bg-sky-200/50"
+                  }`}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
       {/* Header */}
       <div className="mb-6 flex items-baseline justify-between gap-4 border-b border-white/[0.08] pb-4">
         <div>
@@ -358,23 +485,23 @@ export function RegisterCard() {
           </h2>
           {!confirmedRecord && (
             <p className="mt-1 text-xs text-zinc-400">
-              Fill in your details and verify your AKGEC email to register.
+              Enter your identity details and verify your AKGEC email with OTP.
             </p>
           )}
         </div>
-        <span className="shrink-0 text-xs text-zinc-500">
+        <span className="shrink-0 font-mono text-xs text-zinc-400">
           {confirmedRecord
             ? "Complete"
             : isEmailVerified
-              ? "Email Verified"
-              : "1st Year"}
+              ? "02 / 03"
+              : "01 / 03"}
         </span>
       </div>
 
       {confirmedRecord ? (
         <div className="animate-step-in space-y-6">
           <div className="flex items-start gap-3 border-b border-white/[0.08] pb-5">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-sky-200" />
+            <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
             <div>
               <p className="text-sm font-medium text-zinc-100">
                 Your registration for {EVENT_CONFIG.eventName} is recorded.
@@ -396,7 +523,7 @@ export function RegisterCard() {
             <div>
               <dt className="text-xs text-zinc-500">Student Number</dt>
               <dd className="mt-0.5 font-mono text-zinc-200">
-                {confirmedRecord.studentNumber}
+                # {confirmedRecord.studentNumber}
               </dd>
             </div>
             <div className="col-span-2">
@@ -406,7 +533,7 @@ export function RegisterCard() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-500">Phone</dt>
+              <dt className="text-xs text-zinc-500">Phone Number</dt>
               <dd className="mt-0.5 font-mono text-zinc-200">
                 +91 {confirmedRecord.phone}
               </dd>
@@ -438,49 +565,71 @@ export function RegisterCard() {
             </div>
           </dl>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.08] pt-5 print:hidden">
+          <div className="space-y-3 border-t border-white/[0.08] pt-5 print:hidden">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleCopyRegistrationId}
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-zinc-200 transition hover:border-white/25 hover:text-white"
+              >
+                {copiedId ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy Registration ID</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-zinc-200 transition hover:border-white/25 hover:text-white"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResetForm}
+                title="Register another participant"
+                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-white/10 px-3 py-2.5 text-xs text-zinc-400 transition hover:border-white/25 hover:text-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                New
+              </button>
+            </div>
+
             <SpecularButton
-              size="md"
+              type="button"
+              size="lg"
               radius={12}
               tint="#ffffff"
-              tintOpacity={0.07}
+              tintOpacity={0.08}
               blur={10}
               textColor="#fafafa"
               lineColor="#bae6fd"
               baseColor="#3f3f46"
-              onClick={handleCopyRegistrationId}
-              className="flex-1"
+              intensity={1.15}
+              idleIntensity={0.4}
+              shineSize={12}
+              shineFade={36}
+              thickness={1.2}
+              glow={1}
+              autoAnimate
+              speed={0.32}
+              onClick={handleProceedToPayment}
+              className="w-full"
             >
-              {copiedId ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>Copy Registration ID</span>
-                </>
-              )}
+              <CreditCard className="h-4 w-4" />
+              <span>Click here to Pay</span>
+              <ArrowRight className="h-4 w-4" />
             </SpecularButton>
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs font-medium text-zinc-200 transition hover:border-white/25"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Print
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetForm}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 px-3.5 py-3 text-xs text-zinc-400 transition hover:border-white/25 hover:text-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              New
-            </button>
           </div>
         </div>
       ) : (
@@ -605,7 +754,10 @@ export function RegisterCard() {
                       <span className="text-sky-200">Verified</span>
                     </>
                   ) : (
-                    "Auto-filled (@akgec.ac.in)"
+                    <>
+                      <Lock className="h-3 w-3 text-zinc-500" />
+                      <span>Auto-generated (@akgec.ac.in)</span>
+                    </>
                   )}
                 </span>
               </div>
@@ -845,14 +997,17 @@ export function RegisterCard() {
                 >
                   Year
                 </label>
-                <input
-                  id="year"
-                  name="year"
-                  type="text"
-                  readOnly
-                  value={FIXED_ELIGIBLE_YEAR}
-                  className="w-full cursor-default rounded-xl border border-white/[0.08] bg-black/50 px-3 py-2.5 text-sm text-zinc-300 focus:outline-none"
-                />
+                <div className="flex items-center rounded-xl border border-dashed border-white/[0.14] bg-black/50">
+                  <Lock className="ml-3 h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                  <input
+                    id="year"
+                    name="year"
+                    type="text"
+                    readOnly
+                    value={FIXED_ELIGIBLE_YEAR}
+                    className="w-full cursor-default bg-transparent px-2.5 py-2.5 text-sm text-zinc-300 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
