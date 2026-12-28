@@ -6,10 +6,14 @@ import { EVENT_CONFIG } from "@/config/event";
 
 interface RegisterViewProps {
   showBackLink?: boolean;
+  isEmbed?: boolean;
 }
 
 /** Shared two-column NIMBUS 3.0 editorial + registration form layout. */
-export function RegisterView({ showBackLink = true }: RegisterViewProps) {
+export function RegisterView({
+  showBackLink = true,
+  isEmbed = false,
+}: RegisterViewProps) {
   return (
     <main
       className={`mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-5 sm:px-6 ${
@@ -63,7 +67,7 @@ export function RegisterView({ showBackLink = true }: RegisterViewProps) {
 
         {/* Right: Smoked-Glass Registration Form */}
         <div className="lg:col-span-7">
-          <RegisterCard />
+          <RegisterCard isEmbed={isEmbed} />
         </div>
       </div>
     </main>
