@@ -93,9 +93,27 @@ export const EVENT_CONFIG = {
   socials: [
     { label: "WEBSITE", href: "https://www.cccakgec.com/" },
     { label: "GITHUB", href: "https://github.com/cccAKGEC" },
-    { label: "LINKEDIN", href: "https://www.linkedin.com" },
-    { label: "INSTAGRAM", href: "https://www.instagram.com" },
+    {
+      label: "LINKEDIN",
+      href: "https://www.linkedin.com/company/cloud-computing-cell-akgec/",
+    },
+    { label: "INSTAGRAM", href: "https://www.instagram.com/ccc_akgec/" },
   ],
+  payment: {
+    amountLabel: "₹100",
+    amountInr: 100,
+    upiLabel: "Pay using UPI",
+    qrTitle: "Scan to Pay",
+    whatsappGroupUrl: "",
+  },
+  eventDetails: {
+    dateTitle: "Workshop Dates",
+    dateValue: "2-Day Event · Soon",
+    venueTitle: "Venue",
+    venueValue: "CS / IT Block · AKGEC",
+    timeTitle: "Schedule",
+    timeValue: "10:00 AM Onwards",
+  },
 } as const;
 
 export const BRANCH_OPTIONS = [
