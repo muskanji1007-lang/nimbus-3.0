@@ -12,7 +12,7 @@ export default function RegisterEmbedPage() {
   return (
     <div className="relative flex min-h-screen flex-col">
       <MeshBackground />
-      <RegisterView showBackLink={false} />
+      <RegisterView showBackLink={false} isEmbed />
     </div>
   );
 }
