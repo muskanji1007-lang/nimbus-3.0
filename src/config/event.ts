@@ -100,10 +100,9 @@ export const EVENT_CONFIG = {
     { label: "INSTAGRAM", href: "https://www.instagram.com/ccc_akgec/" },
   ],
   payment: {
-    amountLabel: "₹100",
-    amountInr: 100,
-    upiLabel: "Pay using UPI",
-    qrTitle: "Scan to Pay",
+    amountLabel: "₹99",
+    amountInr: 99,
+    gatewayLabel: "Secured by Razorpay",
     whatsappGroupUrl: "",
   },
   eventDetails: {
