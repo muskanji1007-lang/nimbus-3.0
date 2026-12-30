@@ -34,6 +34,7 @@ Payment configuration uses integer paise and Razorpay Test Mode by default:
 - `REGISTRATION_ACCESS_OTP_RESEND_RATE=5/hour`
 - `REGISTRATION_ACCESS_OTP_VERIFY_RATE=10/hour`
 - `REGISTRATION_ACCESS_GRANT_RATE=5/hour`
+- `REGISTRATION_RECOVERY_STATUS_RATE=30/minute` (env var mapped to DRF `DEFAULT_THROTTLE_RATES["registration_recovery_status"]`)
 - `REGISTRATION_ACCESS_GRANT_EXPIRY_SECONDS=900`
 - `PAYMENT_ORDER_CREATE_RATE=10/hour`
 - `PAYMENT_VERIFY_RATE=20/hour`

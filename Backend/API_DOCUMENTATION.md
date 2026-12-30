@@ -84,8 +84,10 @@ returned. This does not guarantee inbox delivery. Provider rejection or a
 transport failure returns the generic `503` response described below. The OTP
 is emailed and is never included in an API response. The session UUID is
 required for resend, verification, and registration. A new request for the
-same normalized email is subject to the cooldown and invalidates prior
-unverified, unconsumed challenges for that address.
+same normalized email and purpose is rejected with `429 Too Many Requests`
+during the resend cooldown (`OTP_RESEND_COOLDOWN_SECONDS`, default `60`
+seconds). After the cooldown, a successful new OTP request invalidates prior
+unverified, unconsumed challenges for that address and purpose.
 
 ## 2. Resend an OTP
 
@@ -103,9 +105,12 @@ Content-Type: application/json
 ```
 
 The previous OTP is replaced, the session ID is retained, and the expiry is
-extended. A resend is rejected if registration is unavailable, the session is
-verified, consumed, expired, at the attempt limit, or still within the resend
-cooldown. There is no separate per-session resend-count maximum.
+extended. A resend request made during the cooldown window
+(`OTP_RESEND_COOLDOWN_SECONDS`, default `60` seconds since the previous send)
+is rejected with `429 Too Many Requests` and does not replace the OTP or extend
+expiry. A resend is also rejected if registration is unavailable, the session
+is verified, consumed, expired, or at the attempt limit. There is no separate
+per-session resend-count maximum.
 
 **Success — `200 OK`**
 
@@ -315,8 +320,8 @@ Both of the following must be satisfied or the request is rejected:
 
 | Header | Requirement |
 |---|---|
-| `X-Registration-Access-Token` | Must equal `REGISTRATION_ACCESS_SERVER_TOKEN`. Missing or wrong values return `403 Forbidden`. |
-| `Authorization` | Must be `Bearer <token>` where `<token>` is a valid, unexpired, unrevoked `registration_payment`-scoped grant token. Missing, malformed, or invalid tokens return `401 Unauthorized` with `WWW-Authenticate: Bearer`. |
+| `X-Registration-Access-Token` | Must equal `REGISTRATION_ACCESS_SERVER_TOKEN`. Missing or wrong values return `403 Forbidden` with `{"detail": "Registration service authentication required."}`. |
+| `Authorization` | Must match `^Bearer ([A-Za-z0-9_-]{40,128})$` where the token is a valid, unexpired, unrevoked `registration_payment`-scoped grant token. Missing, malformed, or invalid tokens return `401 Unauthorized` with `WWW-Authenticate: Bearer` and `{"detail": "Valid registration access token is required."}`. |
 
 **Difference from payment-access grants**
 
@@ -335,19 +340,20 @@ registration) will not resolve to any grant and returns `401`.
 |---|---|
 | `403 Forbidden` | Missing or invalid `X-Registration-Access-Token`. |
 | `401 Unauthorized` | Missing, malformed, or invalid Bearer token; expired or revoked grant; or decoy token. |
+| `429 Too Many Requests` | Rate limit exceeded (`registration_recovery_status` scope; `REGISTRATION_RECOVERY_STATUS_RATE`, default `30/minute`). |
 
 **Complete existing-registration recovery sequence**
 
 ```
-1. POST /api/registration-access/otp/        → request recovery OTP
-2. POST /api/registration-access/otp/verify/ → verify OTP
-3. POST /api/registration-access/           → (server-to-server) issue grant
-                                             → returns registration_access_token
-4. GET  /api/registration-access/status/    → (server-to-server) look up status
-   ├─ status == awaiting_payment → continue to step 5
-   └─ status == confirmed        → show already-complete page, stop here
-5. POST /api/registrations/<id>/payment-orders/ → create Razorpay order
-6. POST /api/payments/verify/                   → settle captured payment
+1. POST /api/registration-access/otp/            -> request recovery OTP
+2. POST /api/registration-access/otp/verify/     -> verify OTP
+3. POST /api/registration-access/                -> (server-to-server) issue grant
+                                                    returns registration_access_token
+4. GET  /api/registration-access/status/         -> (server-to-server) look up status
+   |- status == awaiting_payment                 -> continue to step 5
+   `- status == confirmed                        -> show already-complete page, stop here
+5. POST /api/registrations/<id>/payment-orders/  -> create Razorpay order
+6. POST /api/payments/verify/                    -> settle captured payment
 ```
 
 The Next.js server must store the `registration_access_token` exclusively as
@@ -387,7 +393,7 @@ Idempotency-Key: <16-64-char-unique-key>
 
 | Header / Body | Validation |
 |---|---|
-| `Authorization` | Required. Exact format `Bearer <token>` where `<token>` is 40–128 URL-safe ASCII characters matching an active, unrevoked, unexpired `registration_payment` grant owned by `<registration_id>`. |
+| `Authorization` | Required. Exact format matching `^Bearer ([A-Za-z0-9_-]{40,128})$` (40–128 ASCII characters from `A-Z`, `a-z`, `0-9`, `_`, and `-`) for an active, unrevoked, unexpired `registration_payment` grant owned by `<registration_id>`. |
 | `Idempotency-Key` | Required. 16–64 characters matching `^[A-Za-z0-9._:-]{16,64}$`. Uniqueness is enforced per registration. |
 | Request body | Optional JSON object (typically `{}`). Browser-supplied values such as `amount`, `currency`, `mode`, `status`, or `registration_id` are ignored. |
 
@@ -503,6 +509,152 @@ during payment verification or webhook handling: payment confirmation and
 confirmation-email delivery are decoupled. A failed email never reverses a
 confirmed registration, and a `200 OK` payment response does **not** guarantee
 that the confirmation email has already been delivered.
+
+When the same `razorpay_payment_id` already belongs to the accepted
+`PaymentTransaction` (`is_accepted=True`) and its `PaymentAttempt` is already
+`paid`, settlement returns the `already_accepted` outcome as an idempotent
+`200 OK` replay with the same 9-field payload above (`accepted: true`). It
+does not modify payment or registration records, does not create another
+outbox row, and does not send email.
+
+**Other settlement outcomes — `409 Conflict`**
+
+Every settlement outcome other than `captured_accepted` and `already_accepted`
+returns HTTP `409 Conflict` with the 9-field base payment payload plus
+`error_code` and `detail` (`duplicate_capture` also includes
+`"duplicate_capture": true`). Note that `ignored_out_of_order` still falls
+into this HTTP `409` path even when the existing transaction row has
+`is_accepted=True` (see `payment_not_captured` below).
+
+`duplicate_capture` — a second distinct captured payment for a registration
+that already has an accepted payment (retained for manual review):
+
+```json
+{
+  "attempt_id": "<uuid>",
+  "transaction_id": "<uuid>",
+  "razorpay_order_id": "order_XXXXXXXXXXXXXX",
+  "razorpay_payment_id": "pay_XXXXXXXXXXXXXX",
+  "amount_paise": 9900,
+  "currency": "INR",
+  "payment_status": "captured",
+  "accepted": false,
+  "registration_status": "<current-registration-status>",
+  "duplicate_capture": true,
+  "error_code": "duplicate_capture",
+  "detail": "A payment has already been accepted for this registration. This additional capture has been recorded for review."
+}
+```
+
+`registration_cancelled` — captured payment for a cancelled registration
+(retained as unaccepted evidence for manual review):
+
+```json
+{
+  "attempt_id": "<uuid>",
+  "transaction_id": "<uuid>",
+  "razorpay_order_id": "order_XXXXXXXXXXXXXX",
+  "razorpay_payment_id": "pay_XXXXXXXXXXXXXX",
+  "amount_paise": 9900,
+  "currency": "INR",
+  "payment_status": "captured",
+  "accepted": false,
+  "registration_status": "cancelled",
+  "error_code": "registration_cancelled",
+  "detail": "This registration is cancelled. The payment has been recorded for review."
+}
+```
+
+`capture_requires_reconciliation` — captured payment on an attempt that cannot
+transition to `paid` or is already marked `manual_reconciliation_required`:
+
+```json
+{
+  "attempt_id": "<uuid>",
+  "transaction_id": "<uuid>",
+  "razorpay_order_id": "order_XXXXXXXXXXXXXX",
+  "razorpay_payment_id": "pay_XXXXXXXXXXXXXX",
+  "amount_paise": 9900,
+  "currency": "INR",
+  "payment_status": "captured",
+  "accepted": false,
+  "registration_status": "<current-registration-status>",
+  "error_code": "capture_requires_reconciliation",
+  "detail": "This captured payment requires manual reconciliation and has not been accepted."
+}
+```
+
+`payment_failed` — authoritatively fetched payment with status `failed`:
+
+```json
+{
+  "attempt_id": "<uuid>",
+  "transaction_id": "<uuid>",
+  "razorpay_order_id": "order_XXXXXXXXXXXXXX",
+  "razorpay_payment_id": "pay_XXXXXXXXXXXXXX",
+  "amount_paise": 9900,
+  "currency": "INR",
+  "payment_status": "failed",
+  "accepted": false,
+  "registration_status": "<current-registration-status>",
+  "error_code": "payment_failed",
+  "detail": "Payment failed and cannot confirm registration."
+}
+```
+
+`payment_not_captured` — fallback HTTP `409` response for `authorized`,
+`not_captured`, and `ignored_out_of_order` outcomes:
+
+- For `authorized`: `transaction_id` is the transaction UUID, `payment_status`
+  is `"authorized"`, and `accepted` is `false`.
+- For `not_captured` (any provider status other than `"captured"`,
+  `"authorized"`, or `"failed"`): `transaction_id` is the existing transaction
+  UUID or `null` if no `PaymentTransaction` record exists yet, `payment_status`
+  is the provider status string, and `accepted` is
+  `bool(existing_tx and existing_tx.is_accepted)`.
+- For `ignored_out_of_order` (`"authorized"` lookup when `existing_tx` is
+  `"captured"` or `"failed"`, or `"failed"` lookup when `existing_tx` is
+  `"captured"`): `transaction_id`, `payment_status`, and `accepted` reflect the
+  stored `existing_tx` row.
+
+Example (`authorized`, `not_captured` with no accepted transaction, or
+`ignored_out_of_order` on an unaccepted/failed transaction):
+
+```json
+{
+  "attempt_id": "<uuid>",
+  "transaction_id": "<uuid-or-null>",
+  "razorpay_order_id": "order_XXXXXXXXXXXXXX",
+  "razorpay_payment_id": "pay_XXXXXXXXXXXXXX",
+  "amount_paise": 9900,
+  "currency": "INR",
+  "payment_status": "<authorized-or-provider-status-or-existing-status>",
+  "accepted": false,
+  "registration_status": "<current-registration-status>",
+  "error_code": "payment_not_captured",
+  "detail": "Payment is not captured yet and cannot confirm registration."
+}
+```
+
+Example (`ignored_out_of_order` when `existing_tx` is already captured and
+accepted; HTTP `409` is still returned by the fallback branch even though
+`accepted` is `true`):
+
+```json
+{
+  "attempt_id": "<uuid>",
+  "transaction_id": "<uuid>",
+  "razorpay_order_id": "order_XXXXXXXXXXXXXX",
+  "razorpay_payment_id": "pay_XXXXXXXXXXXXXX",
+  "amount_paise": 9900,
+  "currency": "INR",
+  "payment_status": "captured",
+  "accepted": true,
+  "registration_status": "<current-registration-status>",
+  "error_code": "payment_not_captured",
+  "detail": "Payment is not captured yet and cannot confirm registration."
+}
+```
 
 **Late-capture settlement with competing attempts**
 
@@ -662,7 +814,7 @@ Representative responses:
   are still processed normally.
 - No database transaction is held open across Razorpay API calls.
 
-**Success — `200 OK`**
+**Success — `200 OK` (processed)**
 
 ```json
 {
@@ -671,6 +823,39 @@ Representative responses:
   "processing_status": "processed"
 }
 ```
+
+**Duplicate delivery — `200 OK`**
+
+Returned without reprocessing when `provider_event_id` already exists with a
+matching payload digest and `processing_status` is `processed` or `ignored`:
+
+```json
+{
+  "status": "duplicate",
+  "event_id": "<uuid>",
+  "processing_status": "<processed-or-ignored>"
+}
+```
+
+**Lost processing lease — `409 Conflict`**
+
+Returned if a worker loses ownership of its lease before settling or finalizing
+(status is no longer `received`, claim token no longer matches, or lease expiry
+is missing or elapsed):
+
+```json
+{
+  "detail": "Webhook processing lease was lost.",
+  "error_code": "lease_lost"
+}
+```
+
+When `lease_lost` occurs during settlement, the atomic settlement transaction
+rolls back and the stale worker writes nothing; failure recording also checks
+the claim token and lease expiry, logging `payment_webhook.stale_worker_fenced`
+without overwriting the newer worker's event row. The newer worker holding the
+active lease continues processing; if the event ends up `failed` or its lease
+later expires, a subsequent delivery can reclaim it.
 
 ## Errors
 
@@ -710,7 +895,9 @@ and consumed sessions are not reusable.
 | `REGISTRATION_ACCESS_OTP_RESEND_RATE` | `5/hour` |
 | `REGISTRATION_ACCESS_OTP_VERIFY_RATE` | `10/hour` |
 | `REGISTRATION_ACCESS_GRANT_RATE` | `5/hour` |
+| `REGISTRATION_RECOVERY_STATUS_RATE` | `30/minute` |
 | `REGISTRATION_ACCESS_GRANT_EXPIRY_SECONDS` | `900` seconds |
+| `CONFIRMATION_EMAIL_LEASE_SECONDS` | `120` seconds |
 | `PAYMENT_ORDER_CREATE_RATE` | `10/hour` |
 | `PAYMENT_VERIFY_RATE` | `20/hour` |
 | `PAYMENT_WEBHOOK_RATE` | `120/minute` |
