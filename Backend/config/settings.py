@@ -5,6 +5,7 @@ import environ
 from django.core.exceptions import ImproperlyConfigured
 
 from .email import validate_email_backend_configuration
+from .payments import validate_payment_configuration
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -95,6 +96,38 @@ DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL",
     default="webmaster@localhost",
 )
+CONFIRMATION_EMAIL_MAX_ATTEMPTS = env.int(
+    "CONFIRMATION_EMAIL_MAX_ATTEMPTS",
+    default=5,
+)
+CONFIRMATION_EMAIL_RETRY_BASE_SECONDS = env.int(
+    "CONFIRMATION_EMAIL_RETRY_BASE_SECONDS",
+    default=60,
+)
+CONFIRMATION_EMAIL_RETRY_MAX_SECONDS = env.int(
+    "CONFIRMATION_EMAIL_RETRY_MAX_SECONDS",
+    default=3600,
+)
+CONFIRMATION_EMAIL_LEASE_SECONDS = env.int(
+    "CONFIRMATION_EMAIL_LEASE_SECONDS",
+    default=120,
+)
+if (
+    min(
+        CONFIRMATION_EMAIL_MAX_ATTEMPTS,
+        CONFIRMATION_EMAIL_RETRY_BASE_SECONDS,
+        CONFIRMATION_EMAIL_RETRY_MAX_SECONDS,
+        CONFIRMATION_EMAIL_LEASE_SECONDS,
+    )
+    <= 0
+):
+    raise ImproperlyConfigured(
+        "Confirmation email retry and lease settings must be positive"
+    )
+if CONFIRMATION_EMAIL_RETRY_MAX_SECONDS < CONFIRMATION_EMAIL_RETRY_BASE_SECONDS:
+    raise ImproperlyConfigured(
+        "CONFIRMATION_EMAIL_RETRY_MAX_SECONDS must be >= CONFIRMATION_EMAIL_RETRY_BASE_SECONDS"
+    )
 BREVO_API_KEY = env("BREVO_API_KEY", default="")
 ANYMAIL = {
     "BREVO_API_KEY": BREVO_API_KEY,
@@ -124,8 +157,57 @@ validate_email_backend_configuration(
     default_from_email=DEFAULT_FROM_EMAIL,
 )
 
+REGISTRATION_ACCESS_GRANT_EXPIRY_SECONDS = env.int(
+    "REGISTRATION_ACCESS_GRANT_EXPIRY_SECONDS",
+    default=900,
+)
+REGISTRATION_ACCESS_SERVER_TOKEN = os.environ.get(
+    "REGISTRATION_ACCESS_SERVER_TOKEN",
+    "",
+)
+if not DEBUG and not REGISTRATION_ACCESS_SERVER_TOKEN:
+    raise ImproperlyConfigured(
+        "REGISTRATION_ACCESS_SERVER_TOKEN is required when DEBUG is False"
+    )
+
 if min(OTP_EXPIRY_SECONDS, OTP_RESEND_COOLDOWN_SECONDS, OTP_MAX_ATTEMPTS) <= 0:
     raise ImproperlyConfigured("OTP expiry, cooldown, and attempt limits must be positive")
+if REGISTRATION_ACCESS_GRANT_EXPIRY_SECONDS <= 0:
+    raise ImproperlyConfigured(
+        "Registration access grant expiry must be positive"
+    )
+
+NIMBUS_REGISTRATION_FEE_PAISE = env.int(
+    "NIMBUS_REGISTRATION_FEE_PAISE",
+    default=9900,
+)
+NIMBUS_PAYMENT_CURRENCY = env("NIMBUS_PAYMENT_CURRENCY", default="INR")
+RAZORPAY_MODE = env("RAZORPAY_MODE", default="test")
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
+RAZORPAY_CONNECT_TIMEOUT_SECONDS = env.int(
+    "RAZORPAY_CONNECT_TIMEOUT_SECONDS",
+    default=5,
+)
+RAZORPAY_READ_TIMEOUT_SECONDS = env.int(
+    "RAZORPAY_READ_TIMEOUT_SECONDS",
+    default=15,
+)
+if min(RAZORPAY_CONNECT_TIMEOUT_SECONDS, RAZORPAY_READ_TIMEOUT_SECONDS) <= 0:
+    raise ImproperlyConfigured(
+        "Razorpay connect and read timeouts must be positive"
+    )
+
+validate_payment_configuration(
+    debug=DEBUG,
+    fee_paise=NIMBUS_REGISTRATION_FEE_PAISE,
+    currency=NIMBUS_PAYMENT_CURRENCY,
+    mode=RAZORPAY_MODE,
+    key_id=RAZORPAY_KEY_ID,
+    key_secret=RAZORPAY_KEY_SECRET,
+    webhook_secret=RAZORPAY_WEBHOOK_SECRET,
+)
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -164,6 +246,38 @@ REST_FRAMEWORK = {
         "registration_create": env(
             "REGISTRATION_CREATE_RATE",
             default="5/hour",
+        ),
+        "registration_access_otp_request": env(
+            "REGISTRATION_ACCESS_OTP_REQUEST_RATE",
+            default="5/hour",
+        ),
+        "registration_access_otp_resend": env(
+            "REGISTRATION_ACCESS_OTP_RESEND_RATE",
+            default="5/hour",
+        ),
+        "registration_access_otp_verify": env(
+            "REGISTRATION_ACCESS_OTP_VERIFY_RATE",
+            default="10/hour",
+        ),
+        "registration_access_grant": env(
+            "REGISTRATION_ACCESS_GRANT_RATE",
+            default="5/hour",
+        ),
+        "payment_order_create": env(
+            "PAYMENT_ORDER_CREATE_RATE",
+            default="10/hour",
+        ),
+        "payment_verify": env(
+            "PAYMENT_VERIFY_RATE",
+            default="20/hour",
+        ),
+        "payment_webhook": env(
+            "PAYMENT_WEBHOOK_RATE",
+            default="120/minute",
+        ),
+        "registration_recovery_status": env(
+            "REGISTRATION_RECOVERY_STATUS_RATE",
+            default="30/minute",
         ),
     },
 }

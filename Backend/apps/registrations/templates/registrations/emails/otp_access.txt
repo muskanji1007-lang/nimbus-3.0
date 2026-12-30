@@ -1,0 +1,21 @@
+NIMBUS 3.0
+Cloud Computing Cell | Ajay Kumar Garg Engineering College (AKGEC), Ghaziabad
+
+Hello {{ student_name }},
+
+You requested a code to continue your NIMBUS 3.0 registration. NIMBUS 3.0 is
+an event organised by the Cloud Computing Cell of Ajay Kumar Garg Engineering
+College (AKGEC), Ghaziabad.
+
+YOUR VERIFICATION CODE
+
+{{ otp }}
+
+This OTP is valid for {{ expiry_minutes }} minutes. Please do not share it with
+anyone.
+
+If you did not request this code, you can safely ignore this email.
+
+Regards,
+Cloud Computing Cell
+Ajay Kumar Garg Engineering College (AKGEC), Ghaziabad

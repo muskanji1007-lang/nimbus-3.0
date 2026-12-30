@@ -37,7 +37,8 @@ from .models import (
 )
 from .serializers import RegistrationCreateSerializer
 from .services.confirmation_email import (
-    PaymentVerificationUnavailable,
+    ConfirmationEmailError,
+    ConfirmationEmailIneligibleError,
     deliver_confirmation_email,
     send_confirmation_email,
 )
@@ -951,11 +952,15 @@ class EmailVerificationAPITests(TestCase):
 
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    REGISTRATION_ACCESS_SERVER_TOKEN="test-server-secret",
 )
 class RegistrationAPITests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
+        self.client.credentials(
+            HTTP_X_REGISTRATION_ACCESS_TOKEN="test-server-secret"
+        )
         enable_registration()
         self.url = "/api/registrations/"
 
@@ -1342,8 +1347,8 @@ class RegistrationAPITests(TestCase):
         self.assertEqual(response.status_code, 201)
         registration = Registration.objects.get()
         with self.assertRaisesRegex(
-            PaymentVerificationUnavailable,
-            "Payment verification has not been implemented",
+            ConfirmationEmailIneligibleError,
+            "no accepted captured payment",
         ):
             deliver_confirmation_email(registration.pk)
         challenge.refresh_from_db()
@@ -1368,11 +1373,11 @@ class RegistrationAPITests(TestCase):
         registration.save(update_fields=("status",))
 
         with self.assertRaisesRegex(
-            PaymentVerificationUnavailable,
-            "Payment verification has not been implemented",
+            ConfirmationEmailError,
+            "Direct confirmation email sending is disabled",
         ):
             send_confirmation_email(registration)
-        with self.assertRaises(PaymentVerificationUnavailable):
+        with self.assertRaises(ConfirmationEmailIneligibleError):
             deliver_confirmation_email(registration.pk)
 
         registration.refresh_from_db()
@@ -1390,6 +1395,8 @@ class RegistrationAPITests(TestCase):
         self,
         send_email,
     ):
+        from django.contrib.auth.models import Permission, User
+
         challenge = self.create_verified_challenge()
         response = self.client.post(
             self.url,
@@ -1404,8 +1411,17 @@ class RegistrationAPITests(TestCase):
         registration.save(
             update_fields=("status", "confirmation_email_status")
         )
+        user = User.objects.create_user(
+            username="retry_tester_confirmed",
+            password="test-password",
+            is_staff=True,
+        )
+        user.user_permissions.add(
+            Permission.objects.get(codename="retry_confirmation_email")
+        )
         admin_instance = RegistrationAdmin(Registration, AdminSite())
         request = RequestFactory().post("/admin/")
+        request.user = user
         with patch.object(admin_instance, "message_user") as message_user:
             admin_instance.retry_confirmation_emails(
                 request,
@@ -1421,12 +1437,14 @@ class RegistrationAPITests(TestCase):
         self.assertEqual(registration.confirmation_email_attempts, 0)
         send_email.assert_not_called()
         self.assertIn(
-            "Payment verification has not been implemented",
+            "Ineligible (skipped): 1",
             message_user.call_args.args[1],
         )
         self.assertEqual(response.status_code, 201)
 
     def test_admin_retry_refuses_unpaid_registration(self):
+        from django.contrib.auth.models import Permission, User
+
         challenge = self.create_verified_challenge()
         response = self.client.post(
             self.url,
@@ -1439,8 +1457,17 @@ class RegistrationAPITests(TestCase):
         )
         registration.save(update_fields=("confirmation_email_status",))
 
+        user = User.objects.create_user(
+            username="retry_tester_unpaid",
+            password="test-password",
+            is_staff=True,
+        )
+        user.user_permissions.add(
+            Permission.objects.get(codename="retry_confirmation_email")
+        )
         admin_instance = RegistrationAdmin(Registration, AdminSite())
         request = RequestFactory().post("/admin/")
+        request.user = user
         with patch.object(admin_instance, "message_user") as message_user:
             admin_instance.retry_confirmation_emails(
                 request,
@@ -1455,7 +1482,7 @@ class RegistrationAPITests(TestCase):
             Registration.ConfirmationEmailStatus.FAILED,
         )
         self.assertIn(
-            "Payment verification has not been implemented",
+            "Ineligible (skipped): 1",
             message_user.call_args.args[1],
         )
         self.assertEqual(response.status_code, 201)
@@ -1463,6 +1490,7 @@ class RegistrationAPITests(TestCase):
 
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    REGISTRATION_ACCESS_SERVER_TOKEN="test-server-secret",
 )
 class ConcurrentRegistrationAPITests(TransactionTestCase):
     reset_sequences = True
@@ -1496,7 +1524,12 @@ class ConcurrentRegistrationAPITests(TransactionTestCase):
             close_old_connections()
             try:
                 barrier.wait(timeout=10)
-                return APIClient().post(url, payload, format="json").status_code
+                return APIClient().post(
+                    url,
+                    payload,
+                    format="json",
+                    HTTP_X_REGISTRATION_ACCESS_TOKEN="test-server-secret",
+                ).status_code
             finally:
                 close_old_connections()
 

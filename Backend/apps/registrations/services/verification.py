@@ -45,7 +45,8 @@ def normalize_email(email):
 
 
 @transaction.atomic
-def request_otp(email, *, request_id=None):
+def request_otp(email, *, purpose=None, request_id=None):
+    purpose = purpose or EmailVerificationChallenge.Purpose.SIGNUP
     _log_event(
         "info",
         "otp.database_started",
@@ -56,7 +57,10 @@ def request_otp(email, *, request_id=None):
     database_started_at = perf_counter()
     availability = lock_registration_availability()
     now = timezone.now()
-    if not is_registration_open(availability, now):
+    if purpose == EmailVerificationChallenge.Purpose.SIGNUP and not is_registration_open(
+        availability,
+        now,
+    ):
         raise OTPServiceError("Registration is not open.", 409)
 
     try:
@@ -73,6 +77,7 @@ def request_otp(email, *, request_id=None):
         EmailVerificationChallenge.objects.select_for_update()
         .filter(
             email=email,
+            purpose=purpose,
             is_consumed=False,
             last_sent_at__gt=cooldown_start,
         )
@@ -87,6 +92,7 @@ def request_otp(email, *, request_id=None):
 
     EmailVerificationChallenge.objects.filter(
         email=email,
+        purpose=purpose,
         is_verified=False,
         is_consumed=False,
     ).update(expires_at=now)
@@ -94,6 +100,7 @@ def request_otp(email, *, request_id=None):
     otp = generate_otp()
     challenge = EmailVerificationChallenge(
         email=email,
+        purpose=purpose,
         expires_at=now + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
         last_sent_at=now,
     )
@@ -112,7 +119,8 @@ def request_otp(email, *, request_id=None):
 
 
 @transaction.atomic
-def resend_otp(session_id, *, request_id=None):
+def resend_otp(session_id, *, purpose=None, request_id=None):
+    purpose = purpose or EmailVerificationChallenge.Purpose.SIGNUP
     _log_event(
         "info",
         "otp.database_started",
@@ -134,7 +142,12 @@ def resend_otp(session_id, *, request_id=None):
     )
 
     now = timezone.now()
-    if not is_registration_open(availability, now):
+    if challenge.purpose != purpose:
+        raise OTPServiceError("Verification session not found.", 404)
+    if (
+        purpose == EmailVerificationChallenge.Purpose.SIGNUP
+        and not is_registration_open(availability, now)
+    ):
         raise OTPServiceError("Registration is not open.", 409)
     if challenge.is_consumed or challenge.is_verified:
         raise OTPServiceError("This verification session can no longer be used.", 409)
@@ -178,7 +191,8 @@ def resend_otp(session_id, *, request_id=None):
     return challenge
 
 
-def verify_otp(session_id, otp, *, request_id=None):
+def verify_otp(session_id, otp, *, purpose=None, request_id=None):
+    purpose = purpose or EmailVerificationChallenge.Purpose.SIGNUP
     failure = None
     _log_event(
         "info",
@@ -198,6 +212,8 @@ def verify_otp(session_id, otp, *, request_id=None):
             raise OTPServiceError("Verification session not found.", 404) from exc
 
         now = timezone.now()
+        if challenge.purpose != purpose:
+            raise OTPServiceError("Verification session not found.", 404)
         if challenge.is_consumed or challenge.is_verified:
             raise OTPServiceError(
                 "This verification session can no longer be used.",
@@ -241,7 +257,9 @@ def get_verified_email_challenge(
     session_id,
     *,
     for_update=False,
+    purpose=None,
 ):
+    purpose = purpose or EmailVerificationChallenge.Purpose.SIGNUP
     try:
         normalized_email = normalize_akgec_email(email)
     except ValidationError as exc:
@@ -253,6 +271,7 @@ def get_verified_email_challenge(
     challenges = EmailVerificationChallenge.objects.filter(
         email=normalized_email,
         session_id=session_id,
+        purpose=purpose,
     )
     if for_update:
         challenges = challenges.select_for_update()

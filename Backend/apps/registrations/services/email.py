@@ -60,16 +60,19 @@ def send_verification_email(challenge, otp, *, request_id=None):
         "otp": otp,
         "expiry_minutes": max(1, settings.OTP_EXPIRY_SECONDS // 60),
     }
-    body = render_to_string(
-        "registrations/emails/otp.txt",
-        context,
-    )
-    html_body = render_to_string(
-        "registrations/emails/otp.html",
-        context,
-    )
+    access_recovery = getattr(challenge, "purpose", "signup") == "access_recovery"
+    if access_recovery:
+        text_template = "registrations/emails/otp_access.txt"
+        html_template = "registrations/emails/otp_access.html"
+        subject = "Your NIMBUS 3.0 registration access code"
+    else:
+        text_template = "registrations/emails/otp.txt"
+        html_template = "registrations/emails/otp.html"
+        subject = "Your NIMBUS 3.0 verification code"
+    body = render_to_string(text_template, context)
+    html_body = render_to_string(html_template, context)
     message = EmailMultiAlternatives(
-        subject="Your NIMBUS 3.0 verification code",
+        subject=subject,
         body=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[challenge.email],

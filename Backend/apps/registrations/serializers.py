@@ -48,6 +48,30 @@ class RegistrationCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError(exc.messages) from exc
 
 
+class IssueRegistrationAccessSerializer(serializers.Serializer):
+    verification_session_id = serializers.UUIDField()
+
+
+class VerifyPaymentSerializer(serializers.Serializer):
+    razorpay_order_id = serializers.RegexField(
+        regex=r"^order_[A-Za-z0-9]{1,58}$",
+        max_length=64,
+        trim_whitespace=False,
+    )
+    razorpay_payment_id = serializers.RegexField(
+        regex=r"^pay_[A-Za-z0-9]{1,58}$",
+        max_length=64,
+        trim_whitespace=False,
+    )
+    razorpay_signature = serializers.RegexField(
+        regex=r"^[0-9a-f]{64}$",
+        max_length=64,
+        min_length=64,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+
 class RegistrationResponseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Registration

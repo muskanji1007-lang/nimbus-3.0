@@ -1,10 +1,18 @@
 from django.urls import path
 
 from .views import (
+    CreatePaymentOrderView,
     CreateRegistrationView,
+    IssueRegistrationAccessView,
+    RazorpayWebhookView,
+    RegistrationRecoveryStatusView,
+    RequestAccessOTPView,
     RequestOTPView,
+    ResendAccessOTPView,
     ResendOTPView,
+    VerifyAccessOTPView,
     VerifyOTPView,
+    VerifyPaymentView,
 )
 
 urlpatterns = [
@@ -12,6 +20,46 @@ urlpatterns = [
         "registrations/",
         CreateRegistrationView.as_view(),
         name="registration-create",
+    ),
+    path(
+        "registrations/<uuid:registration_id>/payment-orders/",
+        CreatePaymentOrderView.as_view(),
+        name="payment-order-create",
+    ),
+    path(
+        "payments/verify/",
+        VerifyPaymentView.as_view(),
+        name="payment-verify",
+    ),
+    path(
+        "payments/razorpay/webhook/",
+        RazorpayWebhookView.as_view(),
+        name="payment-webhook",
+    ),
+    path(
+        "registration-access/otp/",
+        RequestAccessOTPView.as_view(),
+        name="registration-access-otp-request",
+    ),
+    path(
+        "registration-access/otp/resend/",
+        ResendAccessOTPView.as_view(),
+        name="registration-access-otp-resend",
+    ),
+    path(
+        "registration-access/otp/verify/",
+        VerifyAccessOTPView.as_view(),
+        name="registration-access-otp-verify",
+    ),
+    path(
+        "registration-access/",
+        IssueRegistrationAccessView.as_view(),
+        name="registration-access-grant",
+    ),
+    path(
+        "registration-access/status/",
+        RegistrationRecoveryStatusView.as_view(),
+        name="registration-recovery-status",
     ),
     path(
         "email-verifications/",

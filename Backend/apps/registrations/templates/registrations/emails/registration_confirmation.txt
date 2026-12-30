@@ -1,5 +1,19 @@
+NIMBUS 3.0
+Cloud Computing Cell | Ajay Kumar Garg Engineering College (AKGEC), Ghaziabad
+
 Hello {{ student_name }},
 
-Your NIMBUS 3.0 registration was successful.
+Your NIMBUS 3.0 registration and payment have been verified and confirmed.
+
+REGISTRATION DETAILS
 
 Registration ID: {{ registration_id }}
+Student Number: {{ student_number }}
+Amount Paid: {{ amount_display }}
+Payment Reference: {{ payment_reference }}
+
+Please save this email for your records.
+
+Regards,
+Cloud Computing Cell
+Ajay Kumar Garg Engineering College (AKGEC), Ghaziabad
