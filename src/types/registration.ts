@@ -79,4 +79,35 @@ export type RegistrationResult =
   | RegistrationSuccessResponse
   | RegistrationErrorResponse;
 
+export interface PaymentOrderSuccessResponse {
+  success: true;
+  attemptId: string;
+  razorpayOrderId: string;
+  razorpayKeyId: string;
+  amountPaise: number;
+  currency: string;
+  status: string;
+  accessExpiresAt: string;
+}
+
+export interface PaymentVerifySuccessResponse {
+  success: true;
+  attemptId: string;
+  transactionId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  amountPaise: number;
+  currency: string;
+  paymentStatus: string;
+  accepted: boolean;
+  registrationStatus: string;
+}
+
+export interface PaymentApiErrorResponse {
+  success: false;
+  statusCode: number;
+  errorCode?: string;
+  message: string;
+}
+
 export type RegistrationField = keyof RegistrationPayload;
