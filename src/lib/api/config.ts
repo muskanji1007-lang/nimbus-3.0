@@ -4,6 +4,9 @@ export const API_CONFIG = {
   otpResendPath: "/api/email-verifications/resend",
   otpVerifyPath: "/api/email-verifications/verify",
   registerPath: "/api/registrations",
+  paymentOrderPath: (registrationId: string) =>
+    `/api/registrations/${encodeURIComponent(registrationId)}/payment-orders`,
+  paymentVerifyPath: "/api/payments/verify",
   timeoutMs: 45_000,
 } as const;
 
