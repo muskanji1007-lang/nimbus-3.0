@@ -7,6 +7,9 @@ import type {
   OtpErrorResponse,
   OtpRequestResponse,
   OtpVerifyResponse,
+  PaymentApiErrorResponse,
+  PaymentOrderSuccessResponse,
+  PaymentVerifySuccessResponse,
   RegistrationErrorResponse,
   RegistrationPayload,
   RegistrationRecord,
@@ -422,4 +425,150 @@ export async function submitRegistration(
   }
 
   return submitToLiveApi(sanitized);
+}
+
+/** Creates or idempotently replays a Razorpay order for a pending registration. */
+export async function createPaymentOrder(
+  registrationId: string,
+  idempotencyKey: string
+): Promise<PaymentOrderSuccessResponse | PaymentApiErrorResponse> {
+  if (isMockApiEnabled()) {
+    return {
+      success: true,
+      attemptId: `mock-attempt-${Date.now()}`,
+      razorpayOrderId: `order_mock_${Date.now()}`,
+      razorpayKeyId: "rzp_test_mock",
+      amountPaise: 9900,
+      currency: "INR",
+      status: "order_created",
+      accessExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.paymentOrderPath(registrationId), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      return {
+        success: false,
+        statusCode: response.status,
+        errorCode:
+          typeof json.error_code === "string" ? json.error_code : undefined,
+        message:
+          typeof json.detail === "string" && json.detail.trim()
+            ? json.detail
+            : "Unable to create Razorpay payment order.",
+      };
+    }
+
+    return {
+      success: true,
+      attemptId: String(json.attempt_id ?? ""),
+      razorpayOrderId: String(json.razorpay_order_id ?? ""),
+      razorpayKeyId: String(json.razorpay_key_id ?? ""),
+      amountPaise: Number(json.amount_paise ?? 9900),
+      currency: String(json.currency ?? "INR"),
+      status: String(json.status ?? "order_created"),
+      accessExpiresAt: String(json.access_expires_at ?? ""),
+    };
+  } catch (error) {
+    const isTimeout =
+      error instanceof DOMException && error.name === "TimeoutError";
+    return {
+      success: false,
+      statusCode: 0,
+      message: isTimeout
+        ? "Server took too long to create payment order. Please try again."
+        : "Unable to reach the payment server.",
+    };
+  }
+}
+
+/** Verifies Razorpay Checkout signature & settles captured payment via backend. */
+export async function verifyRazorpayPayment(payload: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}): Promise<PaymentVerifySuccessResponse | PaymentApiErrorResponse> {
+  if (isMockApiEnabled()) {
+    return {
+      success: true,
+      attemptId: "mock-attempt",
+      transactionId: `mock-tx-${Date.now()}`,
+      razorpayOrderId: payload.razorpay_order_id,
+      razorpayPaymentId: payload.razorpay_payment_id,
+      amountPaise: 9900,
+      currency: "INR",
+      paymentStatus: "captured",
+      accepted: true,
+      registrationStatus: "confirmed",
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.paymentVerifyPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok || json.accepted !== true) {
+      return {
+        success: false,
+        statusCode: response.status,
+        errorCode:
+          typeof json.error_code === "string" ? json.error_code : undefined,
+        message:
+          typeof json.detail === "string" && json.detail.trim()
+            ? json.detail
+            : "Payment verification could not confirm your registration.",
+      };
+    }
+
+    return {
+      success: true,
+      attemptId: String(json.attempt_id ?? ""),
+      transactionId: String(json.transaction_id ?? ""),
+      razorpayOrderId: String(json.razorpay_order_id ?? ""),
+      razorpayPaymentId: String(json.razorpay_payment_id ?? ""),
+      amountPaise: Number(json.amount_paise ?? 9900),
+      currency: String(json.currency ?? "INR"),
+      paymentStatus: String(json.payment_status ?? "captured"),
+      accepted: true,
+      registrationStatus: String(json.registration_status ?? "confirmed"),
+    };
+  } catch (error) {
+    const isTimeout =
+      error instanceof DOMException && error.name === "TimeoutError";
+    return {
+      success: false,
+      statusCode: 0,
+      message: isTimeout
+        ? "Payment verification timed out. If money was debited, wait a moment and check status."
+        : "Unable to reach the payment verification server.",
+    };
+  }
 }
