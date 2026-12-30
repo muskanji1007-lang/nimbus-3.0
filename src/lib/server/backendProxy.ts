@@ -2,12 +2,33 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 
 const DEFAULT_BACKEND_URL = "https://nimbus-3-0-backend.onrender.com";
+const ACCESS_COOKIE_NAME = "nimbus_registration_access";
 const OPERATIONS: Record<string, string> = {
   "/api/email-verifications/": "otp.request",
   "/api/email-verifications/resend/": "otp.resend",
   "/api/email-verifications/verify/": "otp.verify",
   "/api/registrations/": "registration.create",
+  "/api/payments/verify/": "payment.verify",
 };
+
+interface ForwardPostOptions {
+  includeServerToken?: boolean;
+  setAccessCookieFromResponse?: boolean;
+  forwardAccessCookie?: boolean;
+  forwardIdempotencyKey?: boolean;
+}
+
+function readCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const [rawKey, ...rest] = part.trim().split("=");
+    if (rawKey === name) {
+      const value = rest.join("=").trim();
+      return value ? decodeURIComponent(value) : null;
+    }
+  }
+  return null;
+}
 
 type ProxyEvent =
   | "proxy.request_received"
@@ -52,10 +73,15 @@ function getBackendBaseUrl(): string {
  */
 export async function forwardPostToBackend(
   backendPath: string,
-  request: Request
+  request: Request,
+  options: ForwardPostOptions = {}
 ): Promise<NextResponse> {
   const requestId = randomUUID();
-  const operation = OPERATIONS[backendPath] ?? "backend.proxy";
+  const operation =
+    OPERATIONS[backendPath] ??
+    (backendPath.endsWith("/payment-orders/")
+      ? "payment.order_create"
+      : "backend.proxy");
   const requestStartedAt = performance.now();
 
   logProxyEvent("info", "proxy.request_received", {
@@ -63,9 +89,54 @@ export async function forwardPostToBackend(
     operation,
   });
 
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "X-Request-ID": requestId,
+  };
+
+  if (options.includeServerToken) {
+    const serverToken = process.env.REGISTRATION_ACCESS_SERVER_TOKEN?.trim();
+    if (!serverToken) {
+      return NextResponse.json(
+        {
+          detail:
+            "Registration service secret (REGISTRATION_ACCESS_SERVER_TOKEN) is not configured on the server.",
+        },
+        { status: 500 }
+      );
+    }
+    headers["X-Registration-Access-Token"] = serverToken;
+  }
+
+  if (options.forwardAccessCookie) {
+    const accessToken = readCookieValue(
+      request.headers.get("cookie"),
+      ACCESS_COOKIE_NAME
+    );
+    if (!accessToken) {
+      return NextResponse.json(
+        {
+          detail:
+            "Your payment authorization session has expired. Please register again to start a fresh payment session.",
+        },
+        { status: 401 }
+      );
+    }
+    headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+
+  if (options.forwardIdempotencyKey) {
+    const idempotencyKey = request.headers.get("idempotency-key")?.trim();
+    if (idempotencyKey) {
+      headers["Idempotency-Key"] = idempotencyKey;
+    }
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const rawBody = await request.text();
+    body = rawBody ? JSON.parse(rawBody) : {};
   } catch {
     logProxyEvent("info", "proxy.invalid_json", {
       request_id: requestId,
@@ -91,11 +162,7 @@ export async function forwardPostToBackend(
   try {
     const upstream = await fetch(targetUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-Request-ID": requestId,
-      },
+      headers,
       body: JSON.stringify(body),
       cache: "no-store",
       // Render free tier can take 20-45s on cold start
@@ -122,7 +189,42 @@ export async function forwardPostToBackend(
       upstream_status: upstream.status,
       elapsed_ms: Math.round(performance.now() - fetchStartedAt),
     });
-    return NextResponse.json(data, { status: upstream.status });
+
+    let accessTokenToSet: string | null = null;
+    let accessExpiresAt: string | null = null;
+    if (
+      options.setAccessCookieFromResponse &&
+      upstream.ok &&
+      data &&
+      typeof data === "object" &&
+      !Array.isArray(data)
+    ) {
+      const record = { ...(data as Record<string, unknown>) };
+      if (typeof record.registration_access_token === "string") {
+        accessTokenToSet = record.registration_access_token;
+        delete record.registration_access_token;
+      }
+      if (typeof record.expires_at === "string") {
+        accessExpiresAt = record.expires_at;
+      }
+      data = record;
+    }
+
+    const response = NextResponse.json(data, { status: upstream.status });
+    if (accessTokenToSet) {
+      const parsedExpiry = accessExpiresAt ? new Date(accessExpiresAt) : null;
+      const hasValidExpiry =
+        parsedExpiry !== null && !Number.isNaN(parsedExpiry.getTime());
+      response.cookies.set(ACCESS_COOKIE_NAME, accessTokenToSet, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/api",
+        ...(hasValidExpiry ? { expires: parsedExpiry } : { maxAge: 900 }),
+      });
+    }
+
+    return response;
   } catch (error) {
     const isTimeout =
       error instanceof DOMException && error.name === "TimeoutError";
