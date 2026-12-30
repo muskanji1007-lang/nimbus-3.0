@@ -19,6 +19,7 @@ registration access token to browser JavaScript.
 
 | Method | Path | Purpose |
 |---|---|---|
+| `GET` | `/` | Root backend health check (no `/api/` prefix) |
 | `POST` | `/api/email-verifications/` | Request an OTP |
 | `POST` | `/api/email-verifications/resend/` | Resend an OTP for a session |
 | `POST` | `/api/email-verifications/verify/` | Verify an OTP |
@@ -31,6 +32,29 @@ registration access token to browser JavaScript.
 | `POST` | `/api/registrations/{registration_id}/payment-orders/` | Create or replay a Razorpay payment order |
 | `POST` | `/api/payments/verify/` | Verify a Razorpay Checkout callback and settle captured payments |
 | `POST` | `/api/payments/razorpay/webhook/` | Receive and process signed Razorpay webhooks |
+
+## 0. Root health check
+
+Returns a lightweight status payload confirming the Django backend process is
+running. This route is mounted at the backend base URL `/` (without the `/api/`
+prefix), requires no authentication, is not throttled, and performs no database
+queries or external service calls.
+
+**Request**
+
+```http
+GET /
+```
+
+**Success — `200 OK`**
+
+```json
+{
+  "status": "ok",
+  "service": "NIMBUS 3.0 Backend",
+  "message": "Backend is running successfully."
+}
+```
 
 ## Registration availability
 
