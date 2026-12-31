@@ -287,8 +287,8 @@ export function MeshBackground() {
           let pointerGlow = 0;
           if (pointer.active) {
             const dp = Math.hypot(mx - pointer.x, my - pointer.y);
-            if (dp < 210) {
-              pointerGlow = (1 - dp / 210) * 0.65;
+            if (dp < 260) {
+              pointerGlow = (1 - dp / 260) * 0.85;
             }
           }
 
@@ -323,6 +323,28 @@ export function MeshBackground() {
             });
           }
         }
+      }
+
+      // Subtle cursor radial lighting aura on the dark canvas
+      if (pointer.active && !prefersReducedMotion) {
+        const cursorAura = ctx.createRadialGradient(
+          pointer.x,
+          pointer.y,
+          0,
+          pointer.x,
+          pointer.y,
+          240
+        );
+        cursorAura.addColorStop(0, "rgba(56, 189, 248, 0.1)");
+        cursorAura.addColorStop(0.55, "rgba(56, 189, 248, 0.03)");
+        cursorAura.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = cursorAura;
+        ctx.fillRect(
+          pointer.x - 240,
+          pointer.y - 240,
+          480,
+          480
+        );
       }
 
       // Draw subtle glowing cyan pulses gliding along active Voronoi edges
