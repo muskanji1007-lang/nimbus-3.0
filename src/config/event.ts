@@ -95,7 +95,7 @@ export const EVENT_CONFIG = {
     { label: "GITHUB", href: "https://github.com/cccAKGEC" },
     {
       label: "LINKEDIN",
-      href: "https://www.linkedin.com/company/cloud-computing-cell-akgec/",
+      href: "https://www.linkedin.com/company/cloud-computing-cell-ccc-akgec/",
     },
     { label: "INSTAGRAM", href: "https://www.instagram.com/ccc_akgec/" },
   ],
