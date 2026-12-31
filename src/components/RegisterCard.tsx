@@ -427,7 +427,18 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
     <aside
       id="register"
       aria-labelledby="register-card-title"
-      className="glass-surface glass-surface-hover animate-fade-up-delay-1 rounded-2xl p-6 sm:p-8"
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty(
+          "--mx",
+          `${e.clientX - rect.left}px`
+        );
+        e.currentTarget.style.setProperty(
+          "--my",
+          `${e.clientY - rect.top}px`
+        );
+      }}
+      className="glass-surface glass-surface-hover cursor-spotlight animate-fade-up-delay-1 rounded-2xl p-6 sm:p-8"
     >
       {/* 3-Step Animated Progress Indicator */}
       <div className="mb-6 flex items-center justify-between gap-2">
@@ -637,7 +648,7 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
           {serverError && (
             <div
               role="alert"
-              className="animate-step-in flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
+              className="animate-step-in flex items-start gap-2.5 rounded-xl border border-white/[0.12] bg-black/90 p-3 text-xs text-rose-300 backdrop-blur-xl"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{serverError}</span>
@@ -814,7 +825,7 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
 
             {/* Smooth Animated OTP Verification Box */}
             {otpSent && !isEmailVerified && (
-              <div className="animate-step-in space-y-2.5 rounded-xl border border-white/[0.12] bg-white/[0.025] p-3.5">
+              <div className="animate-step-in space-y-2.5 rounded-xl border border-white/[0.12] bg-black/90 p-3.5 backdrop-blur-xl">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="otp"
@@ -926,7 +937,7 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
                   <div
                     role="listbox"
                     aria-label="Branch"
-                    className="animate-step-in absolute right-0 left-0 top-[calc(100%+6px)] z-30 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#0a0c10]/95 p-1.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.92)] backdrop-blur-xl"
+                    className="animate-step-in absolute right-0 left-0 top-[calc(100%+6px)] z-30 max-h-56 overflow-y-auto rounded-xl border border-white/[0.12] bg-black/90 p-1.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.92)] backdrop-blur-xl"
                   >
                     {BRANCH_OPTIONS.map((branch) => {
                       const selected = form.branch === branch;
