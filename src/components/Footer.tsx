@@ -4,7 +4,7 @@ import { EVENT_CONFIG } from "@/config/event";
 
 export function Footer() {
   return (
-    <footer className="border-t border-white/[0.08] bg-black/90 py-8 print:hidden">
+    <footer className="border-t border-white/[0.08] bg-black/90 py-8 backdrop-blur-xl print:hidden">
       <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-5 px-5 sm:flex-row sm:items-center sm:px-6">
         <Link href="/" className="flex items-center gap-3">
           <Image
