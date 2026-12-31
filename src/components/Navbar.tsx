@@ -50,7 +50,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-black/75 backdrop-blur-xl print:hidden">
+    <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-black/90 backdrop-blur-xl print:hidden">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-3.5 sm:px-6">
         <Link href="/" className="group flex items-center gap-3">
           <Image
