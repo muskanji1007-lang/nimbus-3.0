@@ -347,7 +347,7 @@ export function PaymentView({
           {error && (
             <div
               role="alert"
-              className="animate-step-in flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
+              className="animate-step-in flex items-start gap-2.5 rounded-xl border border-white/[0.12] bg-black/90 p-3 text-xs text-rose-300 backdrop-blur-xl"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
