@@ -18,7 +18,12 @@ import {
   createPaymentOrder,
   verifyRazorpayPayment,
 } from "@/lib/api/registration";
-import { saveCompletedPayment } from "@/lib/storage/registrationSession";
+import {
+  clearPaymentIdempotencyKey,
+  readPaymentIdempotencyKey,
+  saveCompletedPayment,
+  savePaymentIdempotencyKey,
+} from "@/lib/storage/registrationSession";
 import type { RegistrationRecord } from "@/types/registration";
 
 interface RazorpayHandlerResponse {
@@ -153,6 +158,9 @@ export function PaymentView({
   };
 
   const completeSuccessTransition = (paymentRef: string) => {
+    if (activeRecord?.registrationId) {
+      clearPaymentIdempotencyKey(activeRecord.registrationId);
+    }
     saveCompletedPayment(activeRecord, paymentRef);
     idempotencyKeyRef.current = null;
     setIsProcessing(false);
@@ -176,7 +184,10 @@ export function PaymentView({
     setIsProcessing(true);
 
     if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current = generateIdempotencyKey();
+      const storedKey = readPaymentIdempotencyKey(activeRecord.registrationId);
+      const nextKey = storedKey ?? generateIdempotencyKey();
+      idempotencyKeyRef.current = nextKey;
+      savePaymentIdempotencyKey(activeRecord.registrationId, nextKey);
     }
 
     const orderResult = await createPaymentOrder(
@@ -185,6 +196,10 @@ export function PaymentView({
     );
 
     if (!orderResult.success) {
+      if (orderResult.errorCode === "idempotency_key_conflict") {
+        clearPaymentIdempotencyKey(activeRecord.registrationId);
+        idempotencyKeyRef.current = null;
+      }
       setIsProcessing(false);
       setStatusMessage(null);
       setError(orderResult.message);
@@ -223,6 +238,11 @@ export function PaymentView({
       return;
     }
 
+    const prefill: { name?: string; email?: string; contact?: string } = {};
+    if (activeRecord.fullName) prefill.name = activeRecord.fullName;
+    if (activeRecord.email) prefill.email = activeRecord.email;
+    if (activeRecord.phone) prefill.contact = activeRecord.phone;
+
     const checkout = new window.Razorpay({
       key: orderResult.razorpayKeyId,
       amount: orderResult.amountPaise,
@@ -230,11 +250,7 @@ export function PaymentView({
       name: EVENT_CONFIG.eventName,
       description: `${EVENT_CONFIG.shortOrg} · Workshop Registration`,
       order_id: orderResult.razorpayOrderId,
-      prefill: {
-        name: activeRecord.fullName,
-        email: activeRecord.email,
-        contact: activeRecord.phone,
-      },
+      ...(Object.keys(prefill).length > 0 ? { prefill } : {}),
       theme: {
         color: "#38bdf8",
       },
@@ -313,12 +329,16 @@ export function PaymentView({
 
         {activeRecord && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5 text-xs">
-            <span className="text-zinc-400">
-              Participant:{" "}
-              <span className="font-medium text-zinc-200">
-                {activeRecord.fullName}
+            {activeRecord.fullName ? (
+              <span className="text-zinc-400">
+                Participant:{" "}
+                <span className="font-medium text-zinc-200">
+                  {activeRecord.fullName}
+                </span>
               </span>
-            </span>
+            ) : (
+              <span className="text-zinc-400">Registration ID</span>
+            )}
             <span className="font-mono text-[11px] text-sky-200">
               {activeRecord.registrationId}
             </span>

@@ -9,6 +9,11 @@ const OPERATIONS: Record<string, string> = {
   "/api/email-verifications/verify/": "otp.verify",
   "/api/registrations/": "registration.create",
   "/api/payments/verify/": "payment.verify",
+  "/api/registration-access/otp/": "registration_access.otp_request",
+  "/api/registration-access/otp/resend/": "registration_access.otp_resend",
+  "/api/registration-access/otp/verify/": "registration_access.otp_verify",
+  "/api/registration-access/": "registration_access.grant",
+  "/api/registration-access/status/": "registration_access.status",
 };
 
 interface ForwardPostOptions {
@@ -65,6 +70,124 @@ export function getBackendBaseUrl(): string {
     process.env.NEXT_PUBLIC_API_BASE_URL ||
     DEFAULT_BACKEND_URL;
   return raw.replace(/\/+$/, "");
+}
+
+export interface ForwardGetOptions {
+  includeServerToken?: boolean;
+  forwardAccessCookie?: boolean;
+}
+
+/**
+ * Forwards same-origin GET requests (such as registration-recovery status)
+ * to the Django backend using the server token and HttpOnly access cookie.
+ */
+export async function forwardGetToBackend(
+  backendPath: string,
+  request: Request,
+  options: ForwardGetOptions = {}
+): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const operation = OPERATIONS[backendPath] ?? "backend.proxy";
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "X-Request-ID": requestId,
+  };
+
+  logProxyEvent("info", "proxy.request_received", {
+    request_id: requestId,
+    operation,
+  });
+
+  if (options.includeServerToken) {
+    const serverToken = process.env.REGISTRATION_ACCESS_SERVER_TOKEN?.trim();
+    if (!serverToken) {
+      return NextResponse.json(
+        {
+          detail:
+            "Registration service secret (REGISTRATION_ACCESS_SERVER_TOKEN) is not configured on the server.",
+        },
+        { status: 500 }
+      );
+    }
+    headers["X-Registration-Access-Token"] = serverToken;
+  }
+
+  if (options.forwardAccessCookie) {
+    const accessToken = readCookieValue(
+      request.headers.get("cookie"),
+      ACCESS_COOKIE_NAME
+    );
+    if (!accessToken) {
+      return NextResponse.json(
+        {
+          detail: "Valid registration access token is required.",
+        },
+        { status: 401 }
+      );
+    }
+    headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+
+  const targetUrl = `${getBackendBaseUrl()}${backendPath}`;
+  const fetchStartedAt = performance.now();
+  let responseStage: "fetch" | "response" = "fetch";
+  logProxyEvent("info", "proxy.backend_fetch_started", {
+    request_id: requestId,
+    operation,
+  });
+
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(45_000),
+    });
+
+    responseStage = "response";
+    const rawText = await upstream.text();
+    let data: unknown = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      data = {
+        detail:
+          upstream.status >= 500
+            ? "Backend server returned an internal error."
+            : upstream.statusText || "Unexpected response from backend.",
+      };
+    }
+
+    logProxyEvent("info", "proxy.backend_fetch_completed", {
+      request_id: requestId,
+      operation,
+      upstream_status: upstream.status,
+      elapsed_ms: Math.round(performance.now() - fetchStartedAt),
+    });
+
+    return NextResponse.json(data, { status: upstream.status });
+  } catch (error) {
+    const isTimeout =
+      error instanceof DOMException && error.name === "TimeoutError";
+    logProxyEvent("error", "proxy.backend_fetch_failed", {
+      request_id: requestId,
+      operation,
+      error_category: isTimeout
+        ? "timeout"
+        : responseStage === "fetch"
+          ? "fetch_error"
+          : "response_error",
+      elapsed_ms: Math.round(performance.now() - fetchStartedAt),
+    });
+    return NextResponse.json(
+      {
+        detail: isTimeout
+          ? "Backend server took too long to wake up. Please try again in a moment."
+          : "Unable to connect to the NIMBUS 3.0 backend server.",
+      },
+      { status: 503 }
+    );
+  }
 }
 
 /**

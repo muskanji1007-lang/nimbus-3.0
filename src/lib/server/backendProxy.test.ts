@@ -21,7 +21,7 @@ const proxyModule = new Module(proxyPath);
 proxyModule.filename = proxyPath;
 proxyModule.paths = Module._nodeModulePaths(dirname(proxyPath));
 proxyModule._compile(compiledProxy, proxyPath);
-const { forwardPostToBackend } = proxyModule.exports;
+const { forwardGetToBackend, forwardPostToBackend } = proxyModule.exports;
 
 const sensitiveValues = [
   "sentinel.student@akgec.ac.in",
@@ -177,4 +177,178 @@ test("logs a safe timeout category and preserves the proxy 503 response", async 
   for (const value of sensitiveValues) {
     assert.equal(output.includes(value), false);
   }
+});
+
+test("forwardGetToBackend forwards server token and HttpOnly cookie without logging secrets", async (t) => {
+  const logs = captureProxyLogs(t);
+  const originalFetch = globalThis.fetch;
+  const originalServerToken = process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+  process.env.REGISTRATION_ACCESS_SERVER_TOKEN = "sentinel-server-secret";
+  let capturedMethod: string | undefined;
+  let capturedHeaders: Headers | null = null;
+  globalThis.fetch = async (_input, init) => {
+    capturedMethod = init?.method;
+    capturedHeaders = new Headers(init?.headers);
+    return new Response(
+      JSON.stringify({
+        registration_id: "11111111-1111-4111-8111-111111111111",
+        status: "awaiting_payment",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalServerToken === undefined) {
+      delete process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+    } else {
+      process.env.REGISTRATION_ACCESS_SERVER_TOKEN = originalServerToken;
+    }
+  });
+
+  const request = new Request(
+    "https://nimbus-30.vercel.app/api/registration-access/status",
+    {
+      method: "GET",
+      headers: {
+        cookie: "nimbus_registration_access=sentinel-access-token",
+      },
+    }
+  );
+  const response = await forwardGetToBackend(
+    "/api/registration-access/status/",
+    request,
+    { includeServerToken: true, forwardAccessCookie: true }
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    registration_id: "11111111-1111-4111-8111-111111111111",
+    status: "awaiting_payment",
+  });
+  assert.equal(capturedMethod, "GET");
+  assert.equal(
+    capturedHeaders!.get("X-Registration-Access-Token"),
+    "sentinel-server-secret"
+  );
+  assert.equal(
+    capturedHeaders!.get("Authorization"),
+    "Bearer sentinel-access-token"
+  );
+  const output = logs.join("\n");
+  assert.equal(output.includes("sentinel-server-secret"), false);
+  assert.equal(output.includes("sentinel-access-token"), false);
+});
+
+test("forwardGetToBackend rejects missing access cookie with 401 without fetching", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalServerToken = process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+  process.env.REGISTRATION_ACCESS_SERVER_TOKEN = "sentinel-server-secret";
+  let fetched = false;
+  globalThis.fetch = async () => {
+    fetched = true;
+    return new Response("{}", { status: 200 });
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalServerToken === undefined) {
+      delete process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+    } else {
+      process.env.REGISTRATION_ACCESS_SERVER_TOKEN = originalServerToken;
+    }
+  });
+
+  const response = await forwardGetToBackend(
+    "/api/registration-access/status/",
+    new Request("https://nimbus-30.vercel.app/api/registration-access/status"),
+    { includeServerToken: true, forwardAccessCookie: true }
+  );
+
+  assert.equal(response.status, 401);
+  assert.equal(fetched, false);
+});
+
+test("forwardGetToBackend passes through decoy 401 and fails closed on missing server token", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalServerToken = process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+  delete process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalServerToken === undefined) {
+      delete process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+    } else {
+      process.env.REGISTRATION_ACCESS_SERVER_TOKEN = originalServerToken;
+    }
+  });
+
+  const missingSecretResp = await forwardGetToBackend(
+    "/api/registration-access/status/",
+    new Request("https://nimbus-30.vercel.app/api/registration-access/status", {
+      headers: { cookie: "nimbus_registration_access=sentinel-decoy-token" },
+    }),
+    { includeServerToken: true, forwardAccessCookie: true }
+  );
+  assert.equal(missingSecretResp.status, 500);
+
+  process.env.REGISTRATION_ACCESS_SERVER_TOKEN = "sentinel-server-secret";
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({ detail: "Valid registration access token is required." }),
+      { status: 401, headers: { "Content-Type": "application/json" } }
+    );
+  const decoyResp = await forwardGetToBackend(
+    "/api/registration-access/status/",
+    new Request("https://nimbus-30.vercel.app/api/registration-access/status", {
+      headers: { cookie: "nimbus_registration_access=sentinel-decoy-token" },
+    }),
+    { includeServerToken: true, forwardAccessCookie: true }
+  );
+  assert.equal(decoyResp.status, 401);
+  assert.deepEqual(await decoyResp.json(), {
+    detail: "Valid registration access token is required.",
+  });
+});
+
+test("forwardPostToBackend strips registration_access_token into an HttpOnly cookie", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalServerToken = process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+  process.env.REGISTRATION_ACCESS_SERVER_TOKEN = "sentinel-server-secret";
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        detail: "Registration access request processed.",
+        registration_access_token: "sentinel-raw-grant-token",
+        expires_at: "2030-01-01T00:00:00Z",
+        scope: "registration_payment",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalServerToken === undefined) {
+      delete process.env.REGISTRATION_ACCESS_SERVER_TOKEN;
+    } else {
+      process.env.REGISTRATION_ACCESS_SERVER_TOKEN = originalServerToken;
+    }
+  });
+
+  const response = await forwardPostToBackend(
+    "/api/registration-access/",
+    new Request("https://nimbus-30.vercel.app/api/registration-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ verification_session_id: "sess-1" }),
+    }),
+    { includeServerToken: true, setAccessCookieFromResponse: true }
+  );
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal("registration_access_token" in body, false);
+  assert.equal(body.scope, "registration_payment");
+  const setCookie = response.headers.get("set-cookie") ?? "";
+  assert.match(setCookie, /nimbus_registration_access=sentinel-raw-grant-token/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /Path=\/api/i);
+  assert.match(setCookie, /SameSite=lax/i);
 });

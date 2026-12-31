@@ -10,6 +10,8 @@ import type {
   PaymentApiErrorResponse,
   PaymentOrderSuccessResponse,
   PaymentVerifySuccessResponse,
+  RecoveryAccessGrantResponse,
+  RecoveryStatusSuccessResponse,
   RegistrationErrorResponse,
   RegistrationPayload,
   RegistrationRecord,
@@ -569,6 +571,313 @@ export async function verifyRazorpayPayment(payload: {
       message: isTimeout
         ? "Payment verification timed out. If money was debited, wait a moment and check status."
         : "Unable to reach the payment verification server.",
+    };
+  }
+}
+
+/** Requests a recovery OTP for an existing registration via its college email. */
+export async function requestAccessOtp(
+  email: string
+): Promise<OtpRequestResponse | OtpErrorResponse> {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (isMockApiEnabled()) {
+    await new Promise((r) => setTimeout(r, 400));
+    return {
+      success: true,
+      detail: "Mock mode: use OTP 123456 to verify access recovery.",
+      verificationSessionId: crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.accessOtpRequestPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ email: normalizedEmail }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(
+        json.detail ??
+          "If the address can receive email, a verification message has been accepted for delivery."
+      ),
+      verificationSessionId: String(json.verification_session_id ?? ""),
+      expiresAt: String(json.expires_at ?? ""),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message:
+        "Unable to send recovery OTP. Check backend connectivity and try again.",
+    };
+  }
+}
+
+/** Resends a recovery OTP for an active recovery verification session. */
+export async function resendAccessOtp(
+  verificationSessionId: string
+): Promise<OtpRequestResponse | OtpErrorResponse> {
+  if (isMockApiEnabled()) {
+    await new Promise((r) => setTimeout(r, 350));
+    return {
+      success: true,
+      detail: "Mock mode: new recovery OTP is 123456.",
+      verificationSessionId,
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.accessOtpResendPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        verification_session_id: verificationSessionId,
+      }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(
+        json.detail ?? "A new verification message has been accepted for delivery."
+      ),
+      verificationSessionId: String(
+        json.verification_session_id ?? verificationSessionId
+      ),
+      expiresAt: String(json.expires_at ?? ""),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to resend recovery OTP. Please try again shortly.",
+    };
+  }
+}
+
+/** Verifies a 6-digit recovery OTP for an active recovery session. */
+export async function verifyAccessOtp(
+  verificationSessionId: string,
+  otp: string
+): Promise<OtpVerifyResponse | OtpErrorResponse> {
+  if (isMockApiEnabled()) {
+    await new Promise((r) => setTimeout(r, 350));
+    if (otp !== "123456") {
+      return {
+        success: false,
+        statusCode: 400,
+        message: "Mock mode: enter 123456 to verify.",
+      };
+    }
+    return {
+      success: true,
+      detail: "Email verified successfully.",
+      verified: true,
+      verificationSessionId,
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.accessOtpVerifyPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        verification_session_id: verificationSessionId,
+        otp,
+      }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(json.detail ?? "Email verified successfully."),
+      verified: Boolean(json.verified),
+      verificationSessionId: String(
+        json.verification_session_id ?? verificationSessionId
+      ),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to verify recovery OTP right now. Please try again.",
+    };
+  }
+}
+
+/**
+ * Exchanges a verified recovery OTP session for an HttpOnly access grant cookie.
+ * The raw token is stripped by the Next.js server proxy and never reaches browser JS.
+ */
+export async function issueRegistrationAccess(
+  verificationSessionId: string
+): Promise<RecoveryAccessGrantResponse | OtpErrorResponse> {
+  if (isMockApiEnabled()) {
+    return {
+      success: true,
+      detail: "Registration access request processed.",
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      scope: "registration_payment",
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.accessGrantPath, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        verification_session_id: verificationSessionId,
+      }),
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      detail: String(json.detail ?? "Registration access request processed."),
+      expiresAt: String(json.expires_at ?? ""),
+      scope: String(json.scope ?? "registration_payment"),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to establish registration access. Please try again.",
+    };
+  }
+}
+
+/**
+ * Resolves the registration ID and status strictly from the HttpOnly access cookie.
+ * Returns statusCode 401 when no active registration matches (including decoy tokens).
+ */
+export async function getRecoveryRegistrationStatus(): Promise<
+  RecoveryStatusSuccessResponse | OtpErrorResponse
+> {
+  if (isMockApiEnabled()) {
+    const existing = readMockStore();
+    const latest = existing[0];
+    if (!latest) {
+      return {
+        success: false,
+        statusCode: 401,
+        message: "Valid registration access token is required.",
+      };
+    }
+    return {
+      success: true,
+      registrationId: latest.registrationId,
+      status: latest.status,
+    };
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.accessStatusPath, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(API_CONFIG.timeoutMs),
+    });
+
+    const json = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (!response.ok) {
+      const parsed = parseDrfErrors(json);
+      return {
+        success: false,
+        statusCode: response.status,
+        message: parsed.message,
+      };
+    }
+
+    return {
+      success: true,
+      registrationId: String(json.registration_id ?? ""),
+      status: String(json.status ?? ""),
+    };
+  } catch {
+    return {
+      success: false,
+      statusCode: 503,
+      message: "Unable to check registration status right now. Please try again.",
     };
   }
 }

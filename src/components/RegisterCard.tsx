@@ -24,6 +24,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { PaymentView } from "@/components/PaymentView";
+import { RegistrationRecoveryPanel } from "@/components/RegistrationRecoveryPanel";
 import SpecularButton from "@/components/SpecularButton";
 import { SuccessView } from "@/components/SuccessView";
 import {
@@ -39,7 +40,10 @@ import {
   submitRegistration,
   verifyEmailOtp,
 } from "@/lib/api/registration";
-import { savePendingRegistration } from "@/lib/storage/registrationSession";
+import {
+  buildResumedRegistrationRecord,
+  savePendingRegistration,
+} from "@/lib/storage/registrationSession";
 import {
   buildAkgecEmail,
   normalizeStudentNumber,
@@ -107,7 +111,11 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [canOfferRecovery, setCanOfferRecovery] = useState(false);
+  const [showRecoveryPanel, setShowRecoveryPanel] = useState(false);
   const [confirmedRecord, setConfirmedRecord] =
+    useState<RegistrationRecord | null>(null);
+  const [resumedPaymentRecord, setResumedPaymentRecord] =
     useState<RegistrationRecord | null>(null);
   const [embedStage, setEmbedStage] = useState<"form" | "payment" | "success">(
     "form"
@@ -278,6 +286,7 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setServerError(null);
+    setCanOfferRecovery(false);
     setOtpError(null);
 
     const validation = validateRegistrationForm(form);
@@ -313,6 +322,12 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
 
     if (!result.success) {
       setServerError(result.message);
+      if (
+        result.code === "CONFLICT" &&
+        /already exists|already registered/i.test(result.message)
+      ) {
+        setCanOfferRecovery(true);
+      }
       if (result.fieldErrors) {
         setErrors((prev) => ({ ...prev, ...result.fieldErrors }));
       }
@@ -355,13 +370,41 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
     setOtpNotice(null);
     setOtpError(null);
     setServerError(null);
+    setCanOfferRecovery(false);
+    setShowRecoveryPanel(false);
     setConfirmedRecord(null);
+    setResumedPaymentRecord(null);
     setEmbedStage("form");
     setPaidTransactionId("");
   };
 
+  const handleResumePendingPayment = (
+    registrationId: string,
+    status: string,
+    verifiedEmail: string
+  ) => {
+    const resumedRecord = buildResumedRegistrationRecord(
+      form,
+      registrationId,
+      status,
+      verifiedEmail
+    );
+    savePendingRegistration(resumedRecord);
+    setResumedPaymentRecord(resumedRecord);
+    setCanOfferRecovery(false);
+    setServerError(null);
+    if (isEmbed) {
+      setShowRecoveryPanel(true);
+      setEmbedStage("payment");
+      return;
+    }
+    setShowRecoveryPanel(false);
+    router.push("/register/payment");
+  };
+
   const handleProceedToPayment = () => {
     if (!confirmedRecord) return;
+    setResumedPaymentRecord(null);
     savePendingRegistration(confirmedRecord);
     if (isEmbed) {
       setEmbedStage("payment");
@@ -371,11 +414,18 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
   };
 
   if (isEmbed && embedStage === "payment") {
+    const isResumed = resumedPaymentRecord !== null;
     return (
       <PaymentView
-        record={confirmedRecord}
+        record={resumedPaymentRecord ?? confirmedRecord}
         isEmbed
-        onBack={() => setEmbedStage("form")}
+        onBack={() => {
+          setEmbedStage("form");
+          if (isResumed) {
+            setResumedPaymentRecord(null);
+            setShowRecoveryPanel(true);
+          }
+        }}
         onPaymentConfirmed={(txId) => {
           setPaidTransactionId(txId);
           setEmbedStage("success");
@@ -387,7 +437,7 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
   if (isEmbed && embedStage === "success") {
     return (
       <SuccessView
-        record={confirmedRecord}
+        record={resumedPaymentRecord ?? confirmedRecord}
         transactionId={paidTransactionId}
         isEmbed
         onBack={() => setEmbedStage("payment")}
@@ -643,15 +693,33 @@ export function RegisterCard({ isEmbed = false }: RegisterCardProps) {
             </SpecularButton>
           </div>
         </div>
+      ) : showRecoveryPanel ? (
+        <RegistrationRecoveryPanel
+          initialEmail={form.email}
+          onResumePayment={handleResumePendingPayment}
+          onBackToForm={() => setShowRecoveryPanel(false)}
+        />
       ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {serverError && (
             <div
               role="alert"
-              className="animate-step-in flex items-start gap-2.5 rounded-xl border border-white/[0.12] bg-black/90 p-3 text-xs text-rose-300 backdrop-blur-xl"
+              className="animate-step-in space-y-2.5 rounded-xl border border-white/[0.12] bg-black/90 p-3 text-xs text-rose-300 backdrop-blur-xl"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{serverError}</span>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{serverError}</span>
+              </div>
+              {canOfferRecovery && (
+                <button
+                  type="button"
+                  onClick={() => setShowRecoveryPanel(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-400/20"
+                >
+                  <span>Already registered? Verify email to resume payment</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           )}
 

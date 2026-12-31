@@ -110,4 +110,17 @@ export interface PaymentApiErrorResponse {
   message: string;
 }
 
+export interface RecoveryAccessGrantResponse {
+  success: true;
+  detail: string;
+  expiresAt: string;
+  scope: string;
+}
+
+export interface RecoveryStatusSuccessResponse {
+  success: true;
+  registrationId: string;
+  status: string;
+}
+
 export type RegistrationField = keyof RegistrationPayload;

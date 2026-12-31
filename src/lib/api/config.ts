@@ -4,6 +4,11 @@ export const API_CONFIG = {
   otpResendPath: "/api/email-verifications/resend",
   otpVerifyPath: "/api/email-verifications/verify",
   registerPath: "/api/registrations",
+  accessOtpRequestPath: "/api/registration-access/otp",
+  accessOtpResendPath: "/api/registration-access/otp/resend",
+  accessOtpVerifyPath: "/api/registration-access/otp/verify",
+  accessGrantPath: "/api/registration-access",
+  accessStatusPath: "/api/registration-access/status",
   paymentOrderPath: (registrationId: string) =>
     `/api/registrations/${encodeURIComponent(registrationId)}/payment-orders`,
   paymentVerifyPath: "/api/payments/verify",

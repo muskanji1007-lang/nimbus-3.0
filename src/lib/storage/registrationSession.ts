@@ -1,7 +1,85 @@
-import type { RegistrationRecord } from "@/types/registration";
+import type {
+  RegistrationPayload,
+  RegistrationRecord,
+  ResidenceType,
+} from "@/types/registration";
 
 const PENDING_REGISTRATION_KEY = "nimbus3_pending_registration";
 const COMPLETED_PAYMENT_KEY = "nimbus3_completed_payment";
+const PAYMENT_IDEMPOTENCY_PREFIX = "nimbus3_payment_idem_";
+
+/**
+ * Builds a RegistrationRecord for a recovered AWAITING_PAYMENT registration.
+ * Form identity details are reused ONLY when the normalized original form email
+ * matches the OTP-verified recovery email, preventing stale/other-student data
+ * from being attached to a recovered registration or Razorpay Checkout prefill.
+ */
+export function buildResumedRegistrationRecord(
+  form: RegistrationPayload,
+  registrationId: string,
+  status: string,
+  verifiedEmail: string
+): RegistrationRecord {
+  const normalizedVerifiedEmail = verifiedEmail.trim().toLowerCase();
+  const matchesFormEmail =
+    form.email.trim().toLowerCase() === normalizedVerifiedEmail;
+
+  return {
+    registrationId,
+    registeredAt: "",
+    status,
+    confirmationEmailStatus: "pending",
+    fullName: matchesFormEmail ? form.fullName.trim() : "",
+    studentNumber: matchesFormEmail ? form.studentNumber.trim() : "",
+    email: normalizedVerifiedEmail,
+    phone: matchesFormEmail ? form.phone.trim() : "",
+    branch: matchesFormEmail ? form.branch : "",
+    section: matchesFormEmail ? form.section : "",
+    year: form.year,
+    gender: matchesFormEmail ? form.gender : "",
+    residence: (matchesFormEmail && form.residence
+      ? form.residence
+      : "day_scholar") as ResidenceType,
+  };
+}
+
+export function readPaymentIdempotencyKey(registrationId: string): string | null {
+  if (typeof window === "undefined" || !registrationId) return null;
+  try {
+    const value = window.sessionStorage.getItem(
+      `${PAYMENT_IDEMPOTENCY_PREFIX}${registrationId}`
+    );
+    return value && value.length >= 16 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePaymentIdempotencyKey(
+  registrationId: string,
+  key: string
+): void {
+  if (typeof window === "undefined" || !registrationId || !key) return;
+  try {
+    window.sessionStorage.setItem(
+      `${PAYMENT_IDEMPOTENCY_PREFIX}${registrationId}`,
+      key
+    );
+  } catch {
+    // Ignore restricted sessionStorage errors
+  }
+}
+
+export function clearPaymentIdempotencyKey(registrationId: string): void {
+  if (typeof window === "undefined" || !registrationId) return;
+  try {
+    window.sessionStorage.removeItem(
+      `${PAYMENT_IDEMPOTENCY_PREFIX}${registrationId}`
+    );
+  } catch {
+    // Ignore restricted sessionStorage errors
+  }
+}
 
 export interface CompletedPaymentSession {
   record: RegistrationRecord | null;
